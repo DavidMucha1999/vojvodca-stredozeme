@@ -1803,13 +1803,13 @@ const B3 = (() => {
         for (const u of U) {
             if (u.hp <= 0) continue;
             if (u.wu > 0 && u.wu0 && (u.t || u.wt === h) && Math.hypot(u.x - h.x, u.y - h.y) < 260) { const p = 1 - u.wu / u.wu0; { const ro = u.r + 7 + p * 9; ovSector(u.x, u.y, ro - 1.3, ro, u.f - .7, u.f + .7, u.wt === h ? '#ffd040' : '#ffa878', 10); } }   // len tenký oblúk (bez vyplnenej plochy, ktorá pripomínala krv na zemi)
-            if (u.cmd) ovSector(u.x, u.y, u.r * 1.2, u.r * 1.5, 0, 6.283, '#ffd24a', 16);
+            if (u.cmd) ovSector(u.x, u.y, u.r * 1.2, u.r * 1.5, 0, 6.283, u.t ? '#ff5a40' : '#ffd24a', 16);   // veliteľ: zlatý kruh, nepriateľský červený
             if (u.boss && u.atk) { const A = u.atk, p = 1 - A.t / A.t0, col = A.fire ? '#ff5a10' : '#d02010';
                 if (A.k === 'circle') { ovSector(A.x, A.y, 0, A.r, 0, 6.283, '#601008', 24); ovSector(A.x, A.y, 0, A.r * p, 0, 6.283, col, 24); }
                 else if (A.k === 'cone') { ovSector(A.x, A.y, 0, A.len, A.a - A.w, A.a + A.w, '#601008', 16); ovSector(A.x, A.y, 0, A.len * p, A.a - A.w, A.a + A.w, col, 16); }
                 else { const a = Math.atan2(A.y2 - A.y, A.x2 - A.x), nx = -Math.sin(a) * A.w, ny = Math.cos(a) * A.w, L = Math.hypot(A.x2 - A.x, A.y2 - A.y), seg = 10; for (let i = 0; i < seg; i++) { const x0 = A.x + Math.cos(a) * L * i / seg, y0 = A.y + Math.sin(a) * L * i / seg, x1 = A.x + Math.cos(a) * L * (i + 1) / seg, y1 = A.y + Math.sin(a) * L * (i + 1) / seg, cc = i / seg < p ? col : '#601008'; ovTri(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, cc); ovTri(x0 + nx, y0 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, cc); } } }
         }
-        const showM = (C2.mkT || 0) > 0 || C2.place, gs = C2.sel === 'all' ? ['p', 'l', 'j'] : [C2.sel], GC = { p: '#80c0ff', l: '#a0e080', j: '#ffb060' };
+        const showM = (C2.mkT || 0) > 0 || C2.place || (C2.sel && C2.sel !== 'all'), gs = C2.sel === 'all' ? ['p', 'l', 'j'] : [C2.sel], GC = { p: '#80c0ff', l: '#a0e080', j: '#ffb060' };
         if (showM && typeof grpOf === 'function') for (const u of U) {   // vybraná skupina a jej miesta v útvare
             if (u.t || u.h || u.ally || u.hp <= 0 || u.rout || !gs.includes(grpOf(u))) continue;
             ovSector(u.x, u.y, u.r + 1, u.r + 2.2, 0, 6.283, GC[grpOf(u)], 10);

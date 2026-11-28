@@ -136,7 +136,7 @@ const LoadScr = (() => {
             bg = paint(W, H); draw();
             const mine = el, show = im => { pic = im; if (el === mine) bg = picBg(W, H); };
             if (pic) bg = picBg(W, H);
-            else { const im = new Image(); im.onload = () => show(im); im.src = 'assets/nacitanie-bitky.webp'; }
+            else if (typeof Image === 'function') { const im = new Image(); im.onload = () => show(im); im.src = 'assets/nacitanie-bitky.webp'; }
         },
         set(p, s) { pct = Math.max(pct, p); if (s) stage = s; },
         /** Plynulé zmiznutie; cb sa zavolá, keď je obraz preč. */
@@ -211,7 +211,7 @@ const BootLoad = (() => {
             el.style.cssText = 'position:fixed;left:' + (full ? 0 : rc.left) + 'px;top:' + (full ? 0 : rc.top) + 'px;width:' + W + 'px;height:' + H + 'px;z-index:100000;background:#0b0806;opacity:1;transition:opacity .4s;pointer-events:auto';
             cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.style.cssText = 'width:100%;height:100%;display:block'; el.appendChild(cv); document.body.appendChild(el);
             picBg = null; const mine = el, W0 = W, H0 = H, ok = () => { if (el === mine) picBg = picCanvas(W0, H0); };
-            if (pic) ok(); else { const im = new Image(); im.onload = () => { pic = im; ok(); }; im.src = 'assets/nacitanie-hry.webp'; }
+            if (pic) ok(); else if (typeof Image === 'function') { const im = new Image(); im.onload = () => { pic = im; ok(); }; im.src = 'assets/nacitanie-hry.webp'; }
             draw();
         },
         set(p, s) { pct = Math.max(pct, Math.max(0, Math.min(1, p))); if (s) stage = s; },

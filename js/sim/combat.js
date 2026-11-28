@@ -65,6 +65,7 @@ const heroShield = () => !!(G && G.eq.s > 0 && it('s').v > 0 && !twoHand());
 function blockChance(u) {
     if (u.h || u.rout || u.stun > 0 || u.wu > 0 || u.as) return 0;
     if (!u.t && u.hx != null && fmOf(u) === 'wall' && grpOf(u) === 'p') return Math.min(.8, blockChance0(u) * 1.6 + .15);   // štítový val
+    if (!u.t && u.hx != null && fmOf(u) === 'wedge') return blockChance0(u) * .7;   // klin: slabé boky
     return blockChance0(u);
 }
 /** Súdržnosť línie 0 – 1: pešiak so štítom, vedľa ktorého stoja (do ~26) spolubojovníci s podobným smerom pohľadu, sa kryje štítmi o rameno
@@ -331,6 +332,7 @@ function heroShoot(u, mv, RW, rt) {
 /** Úder na blízko: kryt hrdinu, štít vojaka, úder zboku a zozadu. Vráti true, ak úder prešiel. kind: swing, thrust, charge, ai. */
 function meleeHit(att, def, d, kind, info) {
     const C = CMB, from = dirTo(def, att), rel = angD(def.f, from);
+    if (kind === 'charge' && !att.t && !att.h && att.hx != null && fmOf(att) === 'wedge') d *= 1.35;   // klin: silnejší nápor
     if (kind === 'ai' && def.h && typeof chamber === 'function' && chamber(att, def)) return false;   // kryt útokom
     if (kind === 'charge' && braced(def, att)) {   // šík kopijníkov zastaví nápor jazdy
         hit(att, def.d * 2.5, def); if (!att.h) { att.stun = 35; att.rear = 45; } else { C.run = 0; C.rear = 45; C.mvS = 0; wbMsg('Kôň sa vzopol pred kopijami!', '#ff9a80'); }
@@ -563,7 +565,8 @@ function cmbDeath(b) {
 
 /** Rozkaz skupine: Držať a Šík určia každému vojakovi miesto (Šík = línia čelom k nepriateľom). */
 /** Útvary skupín: riadky (line), hustý štítový šík (wall: tesne, viac krytov, pomalší), voľný (loose: rozostúpení, šípy menej zasiahnu). */
-const FM_N = { line: 'riadky', wall: 'štítový val', loose: 'voľný útvar' }, FM_GAP = { line: 16, wall: 11, loose: 27 }, FM_PER = { line: 14, wall: 12, loose: 11 };
+const FM_N = { line: 'riadky', wall: 'štítový val', wedge: 'klin', loose: 'voľný útvar' }, FM_GAP = { line: 16, wall: 11, wedge: 15, loose: 27 }, FM_PER = { line: 14, wall: 12, wedge: 14, loose: 11 };
+const FM_NEXT = { line: 'wall', wall: 'wedge', wedge: 'loose', loose: 'line' };
 const fmOf = u => (CMB.fm || {})[grpOf(u)] || 'line';
 /** Miesta v útvare pre skupiny gs. at = bod, kam ich hráč postavil (inak pri skupine), čelom k nepriateľovi. */
 function slotsFor(gs, k, at) {
@@ -578,6 +581,11 @@ function slotsFor(gs, k, at) {
         const fm = (CMB.fm || {})[g] || 'line', gap = FM_GAP[fm], per = FM_PER[fm];
         const off = gs.length > 1 ? { p: 22, l: -26, j: -62 }[g] * gap / 16 : 0;
         us.slice().sort((p, q) => (p.x * px + p.y * py) - (q.x * px + q.y * py)).forEach((u, i) => {
+            if (fm === 'wedge') {   // klin: hrot vpredu, ostatní sa za ním rozchádzajú do písmena V
+                const dp = Math.ceil(i / 2), sd = i % 2 ? 1 : -1;
+                out.push({ u, x: Math.max(20, Math.min(BW - 20, c.x + Math.cos(a) * (off - dp * gap * .85) + px * sd * dp * gap * .75)), y: Math.max(30, Math.min(BH - 20, c.y + Math.sin(a) * (off - dp * gap * .85) + py * sd * dp * gap * .75)), g });
+                return;
+            }
             const row = Math.floor(i / per), col = i % per, n = Math.min(per, us.length - row * per);
             out.push({ u, x: Math.max(20, Math.min(BW - 20, c.x + Math.cos(a) * (off - row * gap) + px * (col - (n - 1) / 2) * gap)), y: Math.max(30, Math.min(BH - 20, c.y + Math.sin(a) * (off - row * gap) + py * (col - (n - 1) / 2) * gap)), g });
         });
@@ -593,11 +601,11 @@ function ordPlace(gs, k, at) {
 }
 /** Útvar vybranej skupiny: riadky → štítový val → voľný útvar (kláves X). */
 function cycleFormation() {
-    const gs = CMB.sel === 'all' ? ['p', 'l', 'j'] : [CMB.sel], cur = (CMB.fm || {})[gs[0]] || 'line', nx = { line: 'wall', wall: 'loose', loose: 'line' }[cur];
+    const gs = CMB.sel === 'all' ? ['p', 'l', 'j'] : [CMB.sel], cur = (CMB.fm || {})[gs[0]] || 'line', nx = FM_NEXT[cur] || 'line';
     CMB.fm = CMB.fm || { p: 'line', l: 'line', j: 'line' }; gs.forEach(g => { CMB.fm[g] = nx; });
     gs.filter(g => CMB.og[g] === 'h' || CMB.og[g] === 'l').forEach(g => { const at = CMB.at && CMB.at[g]; ordPlace([g], CMB.og[g] === 'h' && !at ? 'l' : CMB.og[g], at); });
     if (typeof odSync === 'function') odSync();
-    TS = { s: GRP_N[CMB.sel] + ': ' + FM_N[nx] + (nx === 'wall' ? ' – tesne pri sebe, štíty kryjú údery aj šípy, ale pomalší' : nx === 'loose' ? ' – rozostúpení, šípy a strely zasiahnu menej' : ''), l: 150 };
+    TS = { s: GRP_N[CMB.sel] + ': ' + FM_N[nx] + (nx === 'wall' ? ' – tesne pri sebe, štíty kryjú údery aj šípy, ale pomalší' : nx === 'wedge' ? ' – hrot prerazí líniu, silnejší nápor, ale slabé boky' : nx === 'loose' ? ' – rozostúpení, šípy a strely zasiahnu menej' : ''), l: 150 };
 }
 /** Rozkaz na miesto: drž kláves Držať alebo Šík, namier myšou a pusti – skupina sa postaví tam (ako vo Warbande). */
 function placeTick() {
