@@ -2417,6 +2417,25 @@ const B3 = (() => {
         for (const [key, r] of REG) if (key[0] === '0') r.wave = 70;
         for (const u of U) if (!u.t && (u.cmd || u.h || u.bn) && u.hp > 0) { const o = units.get(u); if (o) o.point = 80; }
     }
+    /** Štítky skupín nad vojskom: ikona, počet živých a aktuálny rozkaz; vybraná skupina je zvýraznená. */
+    let gtEls = null;
+    const GT = { p: ['⚔', 'Pechota', '#80c0ff'], l: ['➶', 'Lukostrelci', '#a0e080'], j: ['♞', 'Jazda', '#ffb060'] }, GT_ORD = { a: 'Útok', h: 'Držať', f: 'Za mnou', l: 'Šík', r: 'Ústup' };
+    function stepGroupTags() {
+        if (typeof CMB === 'undefined' || !CMB.og || typeof grpOf !== 'function' || !canvas || !canvas.parentNode) return;
+        if (!gtEls) { gtEls = {}; for (const g of Object.keys(GT)) { const e = document.createElement('div'); e.style.cssText = 'position:absolute;left:0;top:0;z-index:4;pointer-events:none;white-space:nowrap;font:12px Georgia,serif;color:#f4ead2;background:rgba(18,14,12,.62);border:1px solid ' + GT[g][2] + ';padding:1px 7px;border-radius:9px;display:none'; canvas.parentNode.appendChild(e); gtEls[g] = e; } }
+        const t = T(), v = new t.Vector3(), cr = canvas.getBoundingClientRect(), pr = canvas.parentNode.getBoundingClientRect();
+        for (const g of Object.keys(GT)) {
+            const e = gtEls[g], us = photo ? [] : U.filter(u => !u.t && !u.ally && !u.h && u.hp > 0 && !u.rout && grpOf(u) === g);
+            if (!us.length) { e.style.display = 'none'; continue; }
+            let cx = 0, cy = 0; for (const u of us) { cx += u.x; cy += u.y; } cx /= us.length; cy /= us.length;
+            v.set(cx, heightAt(cx, cy) + 42, cy).project(cam);
+            if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) { e.style.display = 'none'; continue; }
+            const on = CMB.sel === g;
+            e.textContent = GT[g][0] + ' ' + us.length + ' · ' + (GT_ORD[CMB.og[g]] || 'Útok');
+            e.style.display = 'block'; e.style.opacity = on ? 1 : .65; e.style.background = on ? 'rgba(60,44,20,.85)' : 'rgba(18,14,12,.62)';
+            e.style.transform = 'translate(' + Math.round(cr.left - pr.left + (v.x * .5 + .5) * cr.width) + 'px,' + Math.round(cr.top - pr.top + (-v.y * .5 + .5) * cr.height) + 'px) translate(-50%,-100%)';
+        }
+    }
     /** Tiene dymu: tmavé mäkké škvrny na zemi pod dymom z požiarov (po vetre). */
     let smokeSh = null;
     function stepSmokeShade() {
@@ -2593,7 +2612,7 @@ const B3 = (() => {
         for (const b of FAR.values()) { b.im.count = b.n; b.im.instanceMatrix.needsUpdate = true; if (b.an) b.an.needsUpdate = true; }
         B3G.U_DIRT.value = dN ? dSum / dN * DIRT_K : 0;
         if (waterM || creekM) { let n = 0; const F = (waterM || creekM).material.uniforms.uFoam.value; for (const u of U) { if (n >= 8 || u.hp <= 0 || u.fled) continue; const o = units.get(u); if (!o || !o.inS) continue; if (!(FIELD && FIELD.river && Math.abs(u.x - riverX()) < 44) && creekD(u.x, u.y) > 9) continue; F[n++].set(u.x, u.y, (o.mount ? 6 : 3.4) * (o.sp > .3 ? 1.3 : .8)); } for (let i = n; i < 8; i++) F[i].set(-999, -999, 0); if (waterM && creekM) creekM.material.uniforms.uFoam.value = F; }   // pena okolo brodiacich sa
-        updSiege(); stepRegiments(); if (!photo) stepProps(sdt); syncArrows(); stepDecals(sdt); syncParticles(); if (!photo) { runFx(sdt); stepWeather(sdt); stepPanorama(sdt); stepLeaves(sdt); stepRoofs(sdt); stepOrders(); } stepBirds(); stepArrowTrails(); stepTgMark(); drawOverlay(); camUpdate(dt); computeAim(); stepBlobs(); stepSmokeShade(); stepEnv(); stepFireLight();
+        updSiege(); stepRegiments(); if (!photo) stepProps(sdt); syncArrows(); stepDecals(sdt); syncParticles(); if (!photo) { runFx(sdt); stepWeather(sdt); stepPanorama(sdt); stepLeaves(sdt); stepRoofs(sdt); stepOrders(); } stepGroupTags(); stepBirds(); stepArrowTrails(); stepTgMark(); drawOverlay(); camUpdate(dt); computeAim(); stepBlobs(); stepSmokeShade(); stepEnv(); stepFireLight();
         // filmová kamera: v spomalení a pri nástupe jemné chvenie z ruky a širokouhlé pásy
         const cine = !photo && (intro || (slow && slow.u)) ? 1 : 0; CINE += (cine - CINE) * Math.min(1, .08 * dt);
         if (CINE > .01 && cam) { const hh = CINE * (intro ? .5 : 1); cam.position.x += Math.sin(clock * 1.7) * .5 * hh + Math.sin(clock * 4.3) * .15 * hh; cam.position.y += Math.sin(clock * 2.3 + 1) * .35 * hh; cam.rotation.z += Math.sin(clock * 1.1) * .006 * hh; }
@@ -2664,6 +2683,7 @@ const B3 = (() => {
     }
     function stop() {
         on = false; intro = null; slow = null;
+        if (gtEls) for (const g in gtEls) gtEls[g].style.display = 'none';
         if (photo) photoToggle();
         if (canvas) canvas.style.display = 'none';
         if (scene) scene.traverse(o => { if (o.geometry && !TPLgeo(o.geometry)) o.geometry.dispose(); });
