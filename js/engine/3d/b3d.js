@@ -1012,9 +1012,14 @@ const B3 = (() => {
                 .add('cyl12', team, [0, -a1 * .45, 0], [0, 0, 0], [2.75, 1.1, 2.75], bt('shR', 2)).add('cyl12', team, [0, -a1 * .45, 0], [0, 0, 0], [2.75, 1.1, 2.75], bt('shL', 2));
             P.add('box', trimC, [D * .5 + .25, .35, 0], [0, 0, 0], [.2, 1.4, 1.8], bm('ch', 1));
         }
-        if (!noTab && s.rk && s.race !== 'wraith') {   // elitná jednotka: plátové náramenníky so zlatým lemom, šošy a zdobený pás
+        if (!noTab && (s.rk || (s.hero && s.wg >= 1)) && s.race !== 'wraith') {   // elitná jednotka a hrdina so zbrojou: plátové náramenníky so zlatým lemom, šošy a zdobený pás
             for (const z of [-1, 1]) P.add('sph2', mA ? sh(armor, 1.12) : sh(rim, 1.05), [-.1, H - 1.3, z * (W / 2 + .75)], [0, 0, z * .3], [3.4, 2.2, 3], bm('ch', 1)).add('torus', '#d8b450', [-.1, H - 1.3, z * (W / 2 + .75)], [0, 0, z * .3 + Math.PI / 2], [3.1, 1, 2.8], bm('ch', 1));
             for (let i = -1; i <= 1; i++) P.add('rbox', sh(armor, .8), [D * .55, -1.6, i * W * .22], [0, 0, .12], [.5, 3.4, W * .2], { b: 'hip', m: mA, t: 8, rigid: 1 });   // šosy (šupinové)
+        }
+        if (!noTab && s.hero && s.race !== 'wraith') {   // hrdina: kabátec vo farbe frakcie so zlatým lemom a znakom na hrudi (rozpoznateľný aj z diaľky)
+            P.add('rbox', sh(team, .9), [D * .53, H * .42, 0], [-.04, 0, 0], [.34, H * .78, W * .58], bt('ch', 2)).add('rbox', sh(team, .85), [D * .53, -.4, 0], [.06, 0, 0], [.34, 3.4, W * .5], bt('hip', 2))
+                .add('box', trimC, [D * .53 + .2, H * .42, W * .3], [-.04, 0, 0], [.18, H * .78, .3], bm('ch', 1)).add('box', trimC, [D * .53 + .2, H * .42, -W * .3], [-.04, 0, 0], [.18, H * .78, .3], bm('ch', 1))
+                .add('torus', trimC, [D * .53 + .3, H * .62, 0], [0, Math.PI / 2, 0], [2.1, .34, 2.1], bm('ch', 1)).add('sph', sh(team, 1.3), [D * .53 + .32, H * .62, 0], [0, 0, 0], [.9, .9, .9], bm('ch', 1));
         }
         if (!noTab && (s.race === 'orc' || s.race === 'uruk' || s.race === 'troll') && !s.hero) {   // hrubé hroty na ramenách, handrový pás a pásy z kože
             for (const z of [-1, 1]) { P.add('cone', '#6a6458', [-.1, H - .2, z * (W / 2 + .9)], [z * .55, 0, 0], [.9, 2.4 + (fv % 3) * .6, .9], bm('ch', 1)); if (fv & 1) P.add('cone', '#6a6458', [.9, H - .5, z * (W / 2 + .5)], [z * .8, 0, .3], [.7, 1.8, .7], bm('ch', 1)); }
@@ -1131,8 +1136,8 @@ const B3 = (() => {
                 if (!s.hero) { P.add('rbox', hcol, [HX - .2, HY + 2.6 * hs, 0], [0, 0, .08], [.8, 1.2, 4.8 * hs], bm('hdc', hm));   // hrebeň
                     if (fv % 2) for (const z of [-1, 1]) P.add('rbox', hcol, [HX + .9, HY - .9, z * 2.05 * hs], [0, 0, 0], [2.4, 2.2, .35], bm('hdc', hm)); }   // lícnice
             }
-            if (!s.hero && s.team && !['orc', 'troll', 'uruk', 'dwarf', 'elf', 'mask', 'easterling', 'plume', 'rohan'].includes(hk))   // chochol vo farbe frakcie
-                for (let i = 0; i < 3; i++) P.add('box', s.rk ? trimC : s.team, [HX - 1.5 - i * .6, HY + 3.1 * hs - i * 1.1, 0], [0, 0, .4 + i * .15], [.7, 2.6, 1 + (s.rk ? .9 : 0)], b('det'));
+            if ((!s.hero || s.helmG) && s.team && !['orc', 'troll', 'uruk', 'dwarf', 'elf', 'mask', 'easterling', 'plume', 'rohan'].includes(hk))   // chochol vo farbe frakcie (hrdina ho má vždy s prilbou)
+                for (let i = 0; i < (s.hero ? 5 : 3); i++) P.add('box', s.hero ? (i === 0 ? trimC : s.team) : s.rk ? trimC : s.team, [HX - 1.5 - i * .6, HY + 3.1 * hs - i * 1.1, 0], [0, 0, .4 + i * .15], [s.hero ? .85 : .7, s.hero ? 3.2 : 2.6, 1 + (s.rk || s.hero ? .9 : 0)], b('det'));
         } else if (!(MM && MM.md.tex)) {
             hairOn();   // textúrované modely majú vlasy v sebe
             if (s.hero && !MM) {   // hrdina bez prilby: kožená čelenka s kovovou ozdobou, aby bol rozpoznateľný aj z diaľky
@@ -1146,7 +1151,8 @@ const B3 = (() => {
             P.add('box', sh(leather, .85), [D * .02, H * .52, 0], [0, 0, .62], [.42, H * .82, W * .64], bt('ch', 3));
             P.add('rbox', sh(leather, 1.1), [D * .1, -.8, -W * .52], [0, 0, 0], [1.6, 2.2, 1.9], bt('hip', 3)).add('box', trimC, [D * .1 + .9, -.5, -W * .52], [0, 0, 0], [.1, .5, .5], bm('hip', 1));
         }
-        if (s.cape || s.hero) { const cc = s.cape || team; P.add('capeBox', cc, [0, 0, 0], [0, 0, 0], [.5, H + 3.5, W * .95], { b: 'cape', cl: [0, H + 3.5, 1], t: 2, rigid: 1 });
+        if (s.cape || s.hero) { const cc = s.hero ? sh(team, .6) : s.cape || team; P.add('capeBox', cc, [0, 0, 0], [0, 0, 0], [.5, H + 3.5, W * .95], { b: 'cape', cl: [0, H + 3.5, 1], t: 2, rigid: 1 });
+            if (s.hero) P.add('capeBox', trimC, [0, -(H + 3.5) + 1.3, 0], [0, 0, 0], [.58, 1.3, W * .97], { b: 'cape', cl: [0, H + 3.5, 1], t: 2, rigid: 1 });   // zlatý lem plášťa hrdinu
             if (!noTab) { P.add('sph2', sh(cc, 1.08), [-.4, H - .6, 0], [0, 0, 0], [D * .95, 2.2, W * 1.02], bt('ch', 2)).add('sph', '#d8b450', [D * .5 + .15, H - .5, 0], [0, 0, 0], [.8, .8, .8], bm('ch', 1));   // golier plášťa a spona na krku
                 for (const z of [-1, 1]) P.add('sph2', sh(cc, .92), [-.7, H - 1.2, z * (W / 2 - .3)], [0, 0, z * .15], [D * .8, 1.9, 2.8], bt('ch', 2)); } }   // záhyby plášťa na pleciach
         // manžety čižiem (okraj čižmy pod kolenom) a špičky
@@ -1489,6 +1495,7 @@ const B3 = (() => {
         if (u.hp < o.hp0 - .5) onHit(o, u, o.hp0 - u.hp);
         o.hp0 = u.hp;
         if (o.hit > 0) o.hit = Math.max(0, o.hit - dt * .08);
+        if (o.rcv || o.rcx) { const st = Math.min(2, dt); o.rcv = ((o.rcv || 0) + (-.2 * (o.rcx || 0) - .2 * (o.rcv || 0)) * st); o.rcx = Math.max(-1.5, Math.min(1.5, (o.rcx || 0) + o.rcv * st)); if (Math.abs(o.rcx) + Math.abs(o.rcv) < .004) o.rcx = o.rcv = 0; }   // pružinový ráz po zásahu: trup sa prehne, preklopí o kúsok späť a upokojí
         if (o.own && o.own.flash) o.own.flash.value = Math.max(0, o.hit - .55) * 2.2;   // krátky záblesk po zásahu (hit začína na .5 – 1)
         o.dirt = Math.min(1, (o.dirt || 0) + moved * .00035 + (o.atk > 0 ? .0012 * dt : 0)); o.own.dirt.value = o.dirt * DIRT_K;   // blato a prach sa počas bitky nalepia na nohy, výstroj aj koňa
         if (u.hp <= 0) return poseDead(o, u, dt);
@@ -1508,7 +1515,7 @@ const B3 = (() => {
     }
     /** Zásah: trhnutie trupom, krv (sprej, kvapky na brnení). */
     function onHit(o, u, dmg) {
-        o.hit = Math.min(1, .5 + dmg / 20); o.dirt = Math.min(1, (o.dirt || 0) + .04); o.hz = u.lz || 'torso';
+        o.rcv = Math.min(1.3, (o.rcv || 0) + .3 + dmg * .05); o.hit = Math.min(1, .5 + dmg / 20); o.dirt = Math.min(1, (o.dirt || 0) + .04); o.hz = u.lz || 'torso';
         if (u.lhA != null) { const k = Math.min(5, 1 + dmg * .12); o.kbx = (o.kbx || 0) + Math.cos(u.lhA) * k; o.kbz = (o.kbz || 0) + Math.sin(u.lhA) * k; }   // úder odsunie telo
         if (o.MB && !u.h && Math.random() < .35) o.spook = 40;   // kôň sa pri zásahu splaší
         if (typeof OPT !== 'undefined' && !OPT.blood || !DUST) return;
@@ -1617,7 +1624,8 @@ const B3 = (() => {
         // trup: zhrbenie (orkovia, trollovia), predklon v behu, trhnutie pri zásahu, dýchanie
         const lean = (H.hunch || 0) + Math.min(.32, o.sp * .1) * (o.mount ? .4 : 1) * (bk ? -.4 : 1) + (u.rout ? .2 : 0);
         const pr = u.lhA != null ? u.lhA - u.f : Math.PI;   // zapotácanie v smere úderu
-        B.ch.rotation.set(Math.sin(pr) * o.hit * .32, 0, -lean - Math.cos(pr) * o.hit * .38); B.ch.scale.set(1, 1 + breath * .012, 1 + breath * .008);
+        B.ch.rotation.set(Math.sin(pr) * (o.hit * .32 + (o.rcx || 0) * .2), 0, -lean - Math.cos(pr) * (o.hit * .38 + (o.rcx || 0) * .24)); B.ch.scale.set(1, 1 + breath * .012, 1 + breath * .008);
+        if (o.rcx && !o.mount) { B.hip.position.y -= Math.abs(o.rcx) * .55; B.hip.rotation.z -= Math.cos(pr) * o.rcx * .08; }   // pri ráze podklesnú boky
         if (u.h) { B.hd.scale.setScalar(fpv && lookOn() && !photo ? .001 : 1); B.hd.rotation.z = lookOn() ? Math.max(-.6, Math.min(.5, lp * .6)) : 0; }   // v prvej osobe bez vlastnej hlavy
         if (u.h && (CMB.kickT || 0) > 0) { const k = Math.sin((1 - CMB.kickT / 16) * Math.PI); B.lgR.rotation.z = 1.5 * k; B.knR.rotation.z = -.15; }   // kopnutie
         // ruky
@@ -1652,6 +1660,7 @@ const B3 = (() => {
         if (o.atk > 0 && !H.bow && !o.mount) { const p = 1 - o.atk, lu = Math.sin(Math.min(1, p * 1.8) * Math.PI); B.hip.position.x = lu * 1.6; B.lgL.rotation.z += .55 * lu; B.knL.rotation.z -= .35 * lu; B.lgR.rotation.z -= .3 * lu; B.ch.rotation.z -= .15 * lu; } else if (!o.mount) B.hip.position.x *= .8;
         // reakcia podľa miesta zásahu: hlava trhne dozadu, ruka sa chytí za ruku, noha podklesne
         if (!u.h) B.hd.rotation.z *= .8;
+        if (o.rcx) B.hd.rotation.z -= o.rcv * .35 + o.rcx * .1;   // hlava zaostáva za trupom, potom sa dotrasie
         if (o.hit > .2 && o.hz) { const k = o.hit; if (o.hz === 'head') { B.hd.rotation.z = Math.min(.9, B.hd.rotation.z + .8 * k); B.ch.rotation.z += .2 * k; } else if (o.hz === 'arm') { aL = 1.1; eL = 1.9; aR -= .5 * k; } else if (o.hz === 'legs' && !o.mount) { B.hip.position.y -= 1.8 * k; B.knR.rotation.z -= 1.1 * k; B.lgR.rotation.z += .55 * k; } }
         // živý zástup: jasot po víťazstve, štíty nad hlavu pod šípmi, nečinní búchajú zbraňou do štítu alebo pokrikujú
         let shout = 0, raise = 0;

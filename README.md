@@ -148,6 +148,8 @@ assets/
   textures/              obrázky hradov podľa frakcie (map_castle_<f>.png) pre okná hradu
   audio/                 zvuky boja (sfx_<druh>_<n>.wav) a voliteľne hudba (music_*.ogg/mp3)
   nacitanie.webp         ilustrácia načítavacej obrazovky
+  nacitanie-hry.webp     ilustrácia načítania uloženej hry (mapy)
+  nacitanie-bitky.webp   ilustrácia načítania pred bitkou
   menu.webp              ilustrácia pozadia hlavného menu
 ```
 
@@ -167,7 +169,7 @@ Ulož mapu a spusti `python tools/pack_assets.py`.
 
 - **Postavy a výbava:** každá zbraň, brnenie, štít, prilba a kôň má popis v tabuľke `GEAR` v `js/render/soldiers.js` (čítajú ho aj 3D modely, aj ikonky u kováča); druhy vojakov sú v `UNITS` tamtiež.
 - **Hrady v oknách:** nahraď `assets/textures/map_castle_<f>.png` a spusti `pack_assets.py`.
-- **Ilustrácie:** `assets/nacitanie.webp` a `assets/menu.webp` sa pri skladaní jedného súboru vkladajú priamo do HTML.
+- **Ilustrácie:** `assets/nacitanie.webp`, `assets/nacitanie-hry.webp`, `assets/nacitanie-bitky.webp` a `assets/menu.webp` sa pri skladaní jedného súboru vkladajú priamo do HTML.
 
 ### Zvuky a hudba
 

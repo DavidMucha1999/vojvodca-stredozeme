@@ -1,6 +1,6 @@
 /*
  * Načítavacia obrazovka pred bitkou: kreslená kódom (žiadne cudzie obrázky) – súmrak nad horami, sopka alebo hrad,
- * dve vojská so zástavami frakcií proti sebe, salva šípov na oblohe, iskry, zlatý prsteň nad nadpisom.
+ * dve vojská so zástavami frakcií proti sebe, salva šípov na oblohe, iskry. Hneď po načítaní ilustrácie assets/nacitanie-bitky.webp ju kreslené pozadie nahradí.
  * Kým je zobrazená, v pozadí sa stavia bojisko, vojaci a predkompilujú sa shadery (aby boj potom nesekal).
  * LoadScr.show(info) · LoadScr.set(podiel 0–1, text) · LoadScr.hide(hotovo)
  */
@@ -85,34 +85,32 @@ const LoadScr = (() => {
         g = x.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .95); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.75)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
         return c;
     }
-    /** Zlatý prsteň so žiarou (otáča sa ako na svetle). */
-    function ring(x, cx, cy, R, t) {
-        const tilt = .32 + Math.sin(t * .7) * .05, glow = .55 + Math.sin(t * 2.1) * .2;
-        let g = x.createRadialGradient(cx, cy, R * .4, cx, cy, R * 2.6); g.addColorStop(0, 'rgba(255,200,90,' + (.35 * glow) + ')'); g.addColorStop(1, 'rgba(255,160,60,0)'); x.fillStyle = g; x.fillRect(cx - R * 3, cy - R * 3, R * 6, R * 6);
-        x.save(); x.translate(cx, cy);
-        for (const [w, col] of [[R * .34, '#5a3a08'], [R * .26, '#c89428'], [R * .12, '#ffe7a0']]) {
-            x.lineWidth = w; const sh = x.createLinearGradient(-R, 0, R, 0); sh.addColorStop(0, col); sh.addColorStop(.5 + Math.sin(t * 1.3) * .35, '#fff6d0'); sh.addColorStop(1, col);
-            x.strokeStyle = w < R * .2 ? 'rgba(255,240,200,.55)' : sh; x.beginPath(); x.ellipse(0, 0, R, R * tilt, 0, 0, 6.283); x.stroke();
-        }
-        x.restore();
+    /** Ilustrácia na celú plochu (assets/nacitanie-bitky.webp), hore a dole stmavená, aby bol text čitateľný. Kým sa nenačíta, platí kreslená scéna. */
+    let pic = null;
+    function picBg(W, H) {
+        const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), k = Math.max(W / pic.width, H / pic.height);
+        x.drawImage(pic, (W - pic.width * k) / 2, (H - pic.height * k) / 2, pic.width * k, pic.height * k);
+        let g = x.createLinearGradient(0, 0, 0, H * .42); g.addColorStop(0, 'rgba(5,3,2,.68)'); g.addColorStop(1, 'rgba(5,3,2,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H * .42);
+        g = x.createLinearGradient(0, H * .6, 0, H); g.addColorStop(0, 'rgba(5,3,2,0)'); g.addColorStop(1, 'rgba(5,3,2,.6)'); x.fillStyle = g; x.fillRect(0, H * .6, W, H * .4);
+        return c;
     }
     function draw() {
         if (!el) return;
         const x = cv.getContext('2d'), W = cv.width, H = cv.height, t = (performance.now() - t0) / 1000;
         x.drawImage(bg, 0, 0);
-        // salva šípov ponad bojisko
-        if (arrows.length < 70 && Math.random() < .5) { const L = Math.random() < .5; arrows.push({ x: L ? W * (.1 + Math.random() * .25) : W * (.65 + Math.random() * .25), y: H * .58, vx: (L ? 1 : -1) * W * (.0045 + Math.random() * .002), vy: -H * (.011 + Math.random() * .004), l: 0 }); }
+        // salva šípov ponad bojisko (len na kreslenom pozadí)
+        if (!pic && arrows.length < 70 && Math.random() < .5) { const L = Math.random() < .5; arrows.push({ x: L ? W * (.1 + Math.random() * .25) : W * (.65 + Math.random() * .25), y: H * .58, vx: (L ? 1 : -1) * W * (.0045 + Math.random() * .002), vy: -H * (.011 + Math.random() * .004), l: 0 }); }
         x.lineCap = 'round';
         for (let i = arrows.length - 1; i >= 0; i--) { const a = arrows[i]; a.x += a.vx; a.y += a.vy; a.vy += H * .00022; a.l++; if (a.y > H * .66 || a.l > 300) { arrows.splice(i, 1); continue; } x.strokeStyle = 'rgba(20,12,10,.85)'; x.lineWidth = Math.max(1, H / 500); x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(a.x - a.vx * 3, a.y - a.vy * 3); x.stroke(); }
         // iskry stúpajú z bojiska
         if (embers.length < 90) embers.push({ x: Math.random() * W, y: H * (.7 + Math.random() * .3), v: .3 + Math.random() * .9, s: 1 + Math.random() * 2.2, p: Math.random() * 6 });
         for (let i = embers.length - 1; i >= 0; i--) { const e = embers[i]; e.y -= e.v * H / 640; e.x += Math.sin(t * 2 + e.p) * .5; if (e.y < H * .2) { embers.splice(i, 1); continue; } x.fillStyle = 'rgba(255,' + (140 + (e.p * 20 | 0)) + ',60,' + Math.min(1, (e.y / H - .2) * 1.6) + ')'; x.beginPath(); x.arc(e.x, e.y, e.s * H / 640, 0, 6.283); x.fill(); }
-        // nadpis s prsteňom
-        const S = H / 640; ring(x, W / 2, H * .14, 34 * S, t);
+        // nadpis
+        const S = H / 640;
         x.textAlign = 'center'; x.shadowColor = 'rgba(0,0,0,.9)'; x.shadowBlur = 12 * S;
-        x.fillStyle = '#f3dc9a'; x.font = Math.round(46 * S) + 'px "Uncial Antiqua", Georgia, serif'; x.fillText(info.title, W / 2, H * .27);
-        x.fillStyle = '#e8d8b8'; x.font = 'italic ' + Math.round(20 * S) + 'px "IM Fell English", Georgia, serif'; x.fillText(info.sub, W / 2, H * .33);
-        x.font = Math.round(15 * S) + 'px "IM Fell English", Georgia, serif'; x.fillStyle = '#c8b890'; x.fillText(info.line, W / 2, H * .375);
+        x.fillStyle = '#f3dc9a'; x.font = Math.round(46 * S) + 'px "Uncial Antiqua", Georgia, serif'; x.fillText(info.title, W / 2, H * .13);
+        x.fillStyle = '#e8d8b8'; x.font = 'italic ' + Math.round(20 * S) + 'px "IM Fell English", Georgia, serif'; x.fillText(info.sub, W / 2, H * .19);
+        x.font = Math.round(15 * S) + 'px "IM Fell English", Georgia, serif'; x.fillStyle = '#c8b890'; x.fillText(info.line, W / 2, H * .235);
         x.shadowBlur = 0;
         // rada a priebeh
         const bw = W * .56, bx = (W - bw) / 2, by = H * .84; pctShown += (pct - pctShown) * .15;
@@ -136,6 +134,9 @@ const LoadScr = (() => {
             el = document.createElement('div'); el.id = 'loadScr'; el.style.cssText = 'position:fixed;left:' + rc.left + 'px;top:' + rc.top + 'px;width:' + W + 'px;height:' + H + 'px;z-index:100000;background:#000;opacity:1;transition:opacity .35s;pointer-events:auto';
             cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.style.cssText = 'width:100%;height:100%;display:block'; el.appendChild(cv); document.body.appendChild(el);
             bg = paint(W, H); draw();
+            const mine = el, show = im => { pic = im; if (el === mine) bg = picBg(W, H); };
+            if (pic) bg = picBg(W, H);
+            else { const im = new Image(); im.onload = () => show(im); im.src = 'assets/nacitanie-bitky.webp'; }
         },
         set(p, s) { pct = Math.max(pct, p); if (s) stage = s; },
         /** Plynulé zmiznutie; cb sa zavolá, keď je obraz preč. */
@@ -157,7 +158,7 @@ function loadInfo() {
 }
 /**
  * Načítanie uloženej hry z hlavného menu: rovnaký obraz ako pri zapnutí hry
- * (Prsteň, zlatá lišta, vety). Kým je hore, skladá sa svet a mapa.
+ * (ilustrácia assets/nacitanie-hry.webp, zlatá lišta, vety). Kým je hore, skladá sa svet a mapa.
  * BootLoad.show(hrdina) · BootLoad.set(podiel, text) · BootLoad.hide()
  */
 const BootLoad = (() => {
@@ -166,31 +167,24 @@ const BootLoad = (() => {
         '„Na každej ceste je krčma a v každej krčme niekto, kto pozná cestu.“', '„Zástavy sa menia, kopce ostávajú.“',
         'Tip: v tábore podrž medzerník a čas pobeží osemkrát rýchlejšie.', 'Tip: hladná družina dezertuje – zásoby jedla kúpiš na trhu v hrade aj v dedine.',
         'Tip: červený oblúk nad nepriateľom znamená nápriah – vtedy sa kry.', 'Tip: padlý veliteľ v zlatom kruhu zlomí morálku celého nepriateľského vojska.'];
-    function ring(x, cx, cy, t, S) {
-        const bob = Math.sin(t * 1.15) * 6 * S, ry0 = cy + bob, spin = Math.cos(t * .55), R0 = 78 * S, th = 15 * S;
-        const rx = R0 * (.78 + .22 * Math.abs(spin)), ry = R0 * .65 * (1 + .04 * Math.sin(t * .8));
-        x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.ellipse(cx, cy + 112 * S, rx * 1.6, 14 * S, 0, 0, 6.283); x.fill();
-        for (let k = 0; k < 4; k++) { x.fillStyle = 'rgba(255,138,48,' + ((.05 + .025 * Math.sin(t * 2 + k)) * (1 - k * .2)) + ')'; x.beginPath(); x.ellipse(cx, ry0, rx * (2.2 + k * .35), ry * (2.6 + k * .35), 0, 0, 6.283); x.fill(); }
-        x.lineWidth = th + 4 * S; x.strokeStyle = '#2a1a08'; x.beginPath(); x.ellipse(cx, ry0, rx, ry, 0, 0, 6.283); x.stroke();
-        x.lineWidth = th; x.strokeStyle = '#d9a441'; x.beginPath(); x.ellipse(cx, ry0, rx, ry, 0, 0, 6.283); x.stroke();
-        x.lineWidth = th * .45; x.strokeStyle = 'rgba(255,230,160,' + (.55 + .3 * Math.abs(spin)) + ')'; x.beginPath(); x.ellipse(cx - spin * 3 * S, ry0 - 3 * S, rx - 3 * S, ry - 3 * S, 0, 0, 6.283); x.stroke();
-        for (let k = 0; k < 34; k++) {
-            const a = t * .5 + k * 6.283 / 34; if (Math.sin(a) <= -.2) continue;
-            const px = cx + Math.cos(a) * rx, py = ry0 + Math.sin(a) * ry, h = (3 + (k * 7) % 4) * S, al = (.55 + .45 * Math.sin(t * 3 + k)) * (.6 + .4 * Math.abs(spin));
-            x.fillStyle = 'rgba(255,122,32,' + al + ')'; x.fillRect(px - .8 * S, py - h / 2, 1.6 * S, h);
-        }
-        for (let k = 0; k < 18; k++) { const life = (t * .35 + k * .37) % 1, ex = cx + Math.sin(k * 12.9 + t * .3) * rx * 1.1 * (1 - life * .3), ey = ry0 + ry * .8 - life * 150 * S; x.fillStyle = 'rgba(255,' + (k % 3 ? 176 : 112) + ',' + (k % 3 ? 80 : 32) + ',' + ((1 - life) * .7) + ')'; x.beginPath(); x.arc(ex, ey, (1.6 - life) * S, 0, 6.283); x.fill(); }
+    /** Ilustrácia na celú plochu (assets/nacitanie-hry.webp), hore a dole stmavená, aby bol text čitateľný. */
+    let pic = null, picBg = null;
+    function picCanvas(W, H) {
+        const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), k = Math.max(W / pic.width, H / pic.height);
+        x.drawImage(pic, (W - pic.width * k) / 2, (H - pic.height * k) / 2, pic.width * k, pic.height * k);
+        let g = x.createLinearGradient(0, 0, 0, H * .38); g.addColorStop(0, 'rgba(5,3,2,.62)'); g.addColorStop(1, 'rgba(5,3,2,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H * .38);
+        g = x.createLinearGradient(0, H * .62, 0, H); g.addColorStop(0, 'rgba(5,3,2,0)'); g.addColorStop(1, 'rgba(5,3,2,.82)'); x.fillStyle = g; x.fillRect(0, H * .62, W, H * .38);
+        return c;
     }
     function draw() {
         if (!el) return;
-        const x = cv.getContext('2d'), W = cv.width, H = cv.height, t = (performance.now() - t0) / 1000, S = H / 640, cx = W / 2, cy = H / 2 - 30 * S;
+        const x = cv.getContext('2d'), W = cv.width, H = cv.height, t = (performance.now() - t0) / 1000, S = H / 640, cx = W / 2, cy = H * .76 - 148 * S;
         x.fillStyle = '#0b0806'; x.fillRect(0, 0, W, H);
-        const g = x.createRadialGradient(cx, cy, 20 * S, cx, cy, 220 * S); g.addColorStop(0, 'rgba(58,36,16,.45)'); g.addColorStop(1, 'rgba(58,36,16,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-        ring(x, cx, cy, t, S);
+        if (picBg) x.drawImage(picBg, 0, 0);
         if (t - qAt > 4) { qAt = t; qi = (qi + 1 + Math.floor(Math.random() * 3)) % QUOTES.length; }
         x.textAlign = 'center'; x.shadowColor = 'rgba(0,0,0,.9)'; x.shadowBlur = 8 * S;
-        x.fillStyle = '#e8c060'; x.font = Math.round(30 * S) + 'px "Uncial Antiqua", Georgia, serif'; x.fillText('Vojvodca Stredozeme', cx, cy - 150 * S);
-        x.fillStyle = '#b8a070'; x.font = Math.round(12 * S) + 'px "IM Fell English", Georgia, serif'; x.fillText(sub, cx, cy - 122 * S);
+        x.fillStyle = '#e8c060'; x.font = Math.round(30 * S) + 'px "Uncial Antiqua", Georgia, serif'; x.fillText('Vojvodca Stredozeme', cx, H * .1);
+        x.fillStyle = '#b8a070'; x.font = Math.round(12 * S) + 'px "IM Fell English", Georgia, serif'; x.fillText(sub, cx, H * .1 + 28 * S);
         x.fillStyle = '#c8b890'; x.font = 'italic ' + Math.round(12 * S) + 'px "IM Fell English", Georgia, serif'; const q = QUOTES[qi]; x.fillText(q.length > 78 ? q.slice(0, 75) + '…' : q, cx, cy + 118 * S);
         x.shadowBlur = 0;
         pctShown += (pct - pctShown) * .18;
@@ -216,6 +210,8 @@ const BootLoad = (() => {
             el = document.createElement('div'); el.id = 'bootLoad';
             el.style.cssText = 'position:fixed;left:' + (full ? 0 : rc.left) + 'px;top:' + (full ? 0 : rc.top) + 'px;width:' + W + 'px;height:' + H + 'px;z-index:100000;background:#0b0806;opacity:1;transition:opacity .4s;pointer-events:auto';
             cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.style.cssText = 'width:100%;height:100%;display:block'; el.appendChild(cv); document.body.appendChild(el);
+            picBg = null; const mine = el, W0 = W, H0 = H, ok = () => { if (el === mine) picBg = picCanvas(W0, H0); };
+            if (pic) ok(); else { const im = new Image(); im.onload = () => { pic = im; ok(); }; im.src = 'assets/nacitanie-hry.webp'; }
             draw();
         },
         set(p, s) { pct = Math.max(pct, Math.max(0, Math.min(1, p))); if (s) stage = s; },
