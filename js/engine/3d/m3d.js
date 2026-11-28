@@ -85,24 +85,129 @@ const M3 = (() => {
         }
         // farby
         const C = T().Color, pal = ['#4a6d33', '#5a6a36', '#6e6a3e', '#76603e', '#3a2a26', '#b8955a', '#d8dee6', '#24526a'].map(h => new C(h)), rock = new C('#5a5650'), rockD = new C('#2a2422'), snow = new C('#eef2f6'), sand = new C('#a8946a'), deep = new C('#0c2a38'), road = new C('#7e6a48'), tmp = new C();
-        const pos = new Float32Array(NX * NY * 3), col = new Float32Array(NX * NY * 3);
-        const rp = (sc && sc.roadPts) || [];
+        const pos = new Float32Array(NX * NY * 3), col = new Float32Array(NX * NY * 3), am = new Float32Array(NX * NY * 3);   // am = podiel skaly, snehu a piesku (shader z toho kreslí detail)
+        // mäkké prechody druhov zeme: farba sa mieša medzi štyrmi okolitými dlaždicami, súradnice sú zvlnené šumom (nepravidelné okraje)
+        const tcw = WW / TR.cols, tch = WH / TR.rows, grpAt = (ti, tj) => Math.min(6, Math.floor(((TR.ground[Math.max(0, Math.min(TR.rows - 1, tj)) * TR.cols + Math.max(0, Math.min(TR.cols - 1, ti))] || 1) - 1) / 4)), cA = new C(), cB = new C();
+        const blendGround = (x, y, out) => {
+            const u = x / tcw - .5 + (vn(x / 150, y / 150) - .5) * 1.8 + (vn(x / 41, y / 41) - .5) * .5, v = y / tch - .5 + (vn(x / 150 + 9, y / 150 + 4) - .5) * 1.8 + (vn(x / 41 + 5, y / 41 + 2) - .5) * .5, i0 = Math.floor(u), j0 = Math.floor(v), fu = sm(0, 1, u - i0), fv = sm(0, 1, v - j0);
+            cA.copy(pal[grpAt(i0, j0)]).lerp(pal[grpAt(i0 + 1, j0)], fu); cB.copy(pal[grpAt(i0, j0 + 1)]).lerp(pal[grpAt(i0 + 1, j0 + 1)], fu); return out.copy(cA).lerp(cB, fv);
+        };
         for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
             const k = j * NX + i, x = i * CX, y = j * CY, h = hg[k], ti = Math.min(TR.cols - 1, x / (WW / TR.cols) | 0), tj = Math.min(TR.rows - 1, y / (WH / TR.rows) | 0), g = TR.ground[tj * TR.cols + ti] || 1, grp = Math.min(6, Math.floor((g - 1) / 4));
-            tmp.copy(pal[grp]); const vv = .88 + .24 * vn(x / 95, y / 95) + (hs(i, j) - .5) * .06; tmp.multiplyScalar(vv * 1.14);
+            blendGround(x, y, tmp); const vv = .88 + .24 * vn(x / 95, y / 95) + (hs(i, j) - .5) * .06; tmp.multiplyScalar(vv * 1.14);
             const rg = regionAt(x, y), dk = rg === 'a'; if (dk) tmp.multiplyScalar(.5).lerp(new C('#3a1a12'), .25);   // Mordor: tmavá spálená zem
-            const rk = sm(70, 150, h); if (rk > 0) tmp.lerp(dk ? rockD : rock, rk * .95);
-            if (!dk && rg !== 'd') { const sn = sm(170, 250, h + (rg === 's' ? 70 : 0)); if (sn > 0) tmp.lerp(snow, sn); }
-            const w = wet[k]; if (w > .03) { tmp.lerp(sand, sm(.03, .3, w) * .85); if (h < -2) tmp.lerp(deep, sm(-2, -16, h)); }
+            const rk = sm(70, 150, h); am[k * 3] = rk; if (rk > 0) tmp.lerp(dk ? rockD : rock, rk * .95);
+            if (!dk && rg !== 'd') { const sn = sm(170, 250, h + (rg === 's' ? 70 : 0)); am[k * 3 + 1] = sn; if (sn > 0) tmp.lerp(snow, sn); }
+            const w = wet[k]; if (w > .03) { am[k * 3 + 2] = sm(.03, .3, w) * .85; tmp.lerp(sand, sm(.03, .3, w) * .85); if (h < -2) tmp.lerp(deep, sm(-2, -16, h)); }
             col[k * 3] = tmp.r; col[k * 3 + 1] = tmp.g; col[k * 3 + 2] = tmp.b; pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = y;
         }
-        for (const p of rp) { const ci = Math.round(p.x / CX), cj = Math.round(p.y / CY); for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) { if (i < 0 || j < 0 || i > GX || j > GY) continue; const k = j * NX + i; if (hg[k] < 0) continue; const d = Math.hypot(i * CX - p.x, j * CY - p.y), q = 1 - sm(10, 40, d); if (q <= 0) continue; col[k * 3] += (road.r - col[k * 3]) * q * .8; col[k * 3 + 1] += (road.g - col[k * 3 + 1]) * q * .8; col[k * 3 + 2] += (road.b - col[k * 3 + 2]) * q * .8; } }
         const idx = new Uint32Array(GX * GY * 6); let n = 0;
         for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) { const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1; idx[n++] = a; idx[n++] = c; idx[n++] = b; idx[n++] = b; idx[n++] = c; idx[n++] = d; }
         const g = new (T().BufferGeometry)(); g.setAttribute('position', new (T().BufferAttribute)(pos, 3)); g.setAttribute('color', new (T().BufferAttribute)(col, 3)); g.setIndex(new (T().BufferAttribute)(idx, 1)); g.computeVertexNormals(); g.computeBoundingSphere();
-        terrain = new (T().Mesh)(g, new (T().MeshLambertMaterial)({ vertexColors: true })); scene3.add(terrain);
-        water = new (T().Mesh)(new (T().PlaneGeometry)(WW * 1.8, WH * 1.8).rotateX(-Math.PI / 2), new (T().MeshPhongMaterial)({ color: 0x2f6b8a, transparent: true, opacity: .84, shininess: 90, specular: 0x8fb0c0, depthWrite: false }));
+        g.setAttribute('aM', new (T().BufferAttribute)(am, 3));
+        terrain = new (T().Mesh)(g, terrainMat(roadTexture(sc))); scene3.add(terrain);
+        const ht = new Uint8Array(NX * NY); for (let k = 0; k < ht.length; k++) ht[k] = Math.max(0, Math.min(255, Math.round((hg[k] + 20) / 40 * 255)));
+        const htex = new (T().DataTexture)(ht, NX, NY, T().RedFormat, T().UnsignedByteType); htex.magFilter = htex.minFilter = T().LinearFilter; htex.wrapS = htex.wrapT = T().ClampToEdgeWrapping; htex.needsUpdate = true;
+        water = new (T().Mesh)(new (T().PlaneGeometry)(WW * 1.8, WH * 1.8).rotateX(-Math.PI / 2), waterMat(htex));
         water.position.set(WW / 2, -3, WH / 2); scene3.add(water);
+    }
+
+    // ---------- shadery krajiny a vody ----------
+    const GLSL_NOISE = `
+        float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float vn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
+        float fbm(vec2 p){ return vn2(p) * .5 + vn2(p * 2.03 + 7.1) * .3 + vn2(p * 4.1 + 3.7) * .2; }`;
+    /** Cesty: kanál R = telo cesty, G = profil naprieč cestou (z neho shader vyčíta koľaje). Kreslí sa z trás medzi hradmi (MapScene.buildRoads). */
+    function roadTexture(sc) {
+        const t = T(), cw = 3072, chh = Math.round(cw * WH / WW), c = document.createElement('canvas'); c.width = cw; c.height = chh;
+        const g = c.getContext('2d'), s = cw / WW, lines = (sc && sc.roadLines) || [];
+        g.fillStyle = '#000'; g.fillRect(0, 0, cw, chh); g.globalCompositeOperation = 'lighter'; g.lineCap = g.lineJoin = 'round';
+        const draw = (col, wd, blur) => { g.filter = 'filter' in g ? `blur(${(blur * s).toFixed(2)}px)` : 'none'; g.strokeStyle = col; g.lineWidth = wd * s; for (const L of lines) { g.beginPath(); L.forEach((p, i) => i ? g.lineTo(p.x * s, p.y * s) : g.moveTo(p.x * s, p.y * s)); g.stroke(); } };
+        draw('rgb(255,0,0)', 17, 4); draw('rgb(0,255,0)', 30, 7); g.filter = 'none';
+        const tx = new t.CanvasTexture(c); tx.wrapS = tx.wrapT = t.ClampToEdgeWrapping; tx.minFilter = t.LinearMipmapLinearFilter; tx.magFilter = t.LinearFilter; tx.anisotropy = 4; tx.flipY = false; tx.generateMipmaps = true; return tx;
+    }
+    function terrainMat(roadTex) {
+        const t = T(), m = new t.MeshLambertMaterial({ vertexColors: true }); m.userData.road = roadTex;
+        m.onBeforeCompile = sh => {
+            sh.uniforms.uRoad = { value: roadTex }; sh.uniforms.uWorld = { value: new t.Vector2(WW, WH) };
+            sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aM;\nvarying vec3 vM;\nvarying vec3 vWP;\nvarying vec3 vWN;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvM = aM; vWP = position; vWN = normal;');
+            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+                varying vec3 vM; varying vec3 vWP; varying vec3 vWN; uniform sampler2D uRoad; uniform vec2 uWorld; float gRm = 0.;
+                ${GLSL_NOISE}
+                float relief(vec2 p){ return fbm(p * .05) * 3.4 + vn2(p * .42) * .7; }`)
+                .replace('#include <color_fragment>', `#include <color_fragment>
+                {
+                    vec2 p0 = vWP.xz; vec2 wq = p0 + (vec2(vn2(p0 * .02), vn2(p0 * .02 + 9.)) - .5) * 70.;
+                    float big = fbm(wq * .0035), mid = fbm(wq * .024), fin = vn2(wq * .38), fin2 = vn2(wq * 1.3);
+                    float slope = 1. - clamp(vWN.y, 0., 1.);
+                    float cliff = smoothstep(.3, .58, slope) * (1. - vM.y);
+                    float grass = clamp(1. - vM.x - vM.z - vM.y - cliff, 0., 1.);
+                    vec3 c = diffuseColor.rgb;
+                    c *= mix(1., .7 + .62 * mid, grass);
+                    c = mix(c, c * vec3(1.16, 1.05, .8), grass * smoothstep(.45, .75, big));
+                    c = mix(c, c * vec3(.86, 1.02, .9), grass * smoothstep(.55, .25, big) * .5);
+                    c *= 1. + ((fin - .5) * .2 + (fin2 - .5) * .12) * grass;
+                    float st = sin(vWP.y * .32 + fbm(wq * .03) * 6.), crack = 1. - smoothstep(0., .07, abs(vn2(wq * .085) - .5));
+                    float rk = clamp(vM.x + cliff, 0., 1.);
+                    vec3 rockC = vec3(dot(c, vec3(.34))) * vec3(1.06, 1., .93);
+                    c = mix(c, rockC, cliff * .75);
+                    c *= mix(1., (.74 + .46 * mid) * (.88 + .12 * st) * (1. - .38 * crack) * (.92 + .16 * fin2), rk);
+                    c *= mix(1., .95 + .1 * mid, vM.y); c = mix(c, c * vec3(.93, .97, 1.05), vM.y * smoothstep(.3, .7, mid));
+                    c *= mix(1., .92 + .08 * sin(wq.x * .11 + wq.y * .06 + fbm(wq * .02) * 5.) + (fin - .5) * .08, vM.z);
+                    vec2 ruv = vWP.xz / uWorld + (vec2(vn2(p0 * .11), vn2(p0 * .11 + 5.)) - .5) * 7. / uWorld;
+                    vec4 rd = texture2D(uRoad, ruv);
+                    float rm = smoothstep(.2, .55, rd.r + (fin - .5) * .2) * smoothstep(.2, 1.5, vWP.y) * (1. - smoothstep(.3, .6, slope));
+                    float lum0 = dot(diffuseColor.rgb, vec3(.33));
+                    vec3 dirt = vec3(.47, .34, .20) * (.8 + .3 * fin + .16 * fin2) * clamp(lum0 * 2.6, .4, 1.08);
+                    float rut = exp(-pow((rd.g - .9) / .035, 2.)) * rm * (.55 + .45 * vn2(wq * .5));
+                    dirt *= 1. - .3 * rut; dirt = mix(dirt, dirt * vec3(.8, .85, .75), smoothstep(.55, .85, mid) * .6);
+                    float edge = smoothstep(.12, .35, rd.r) * (1. - rm);
+                    c *= 1. - .12 * edge;
+                    c = mix(c, dirt, rm * .94); gRm = rm;
+                    diffuseColor.rgb = c;
+                }`)
+                .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+                {
+                    vec2 bp = vWP.xz; float e = 1.4, b0 = relief(bp), gx = (relief(bp + vec2(e, 0.)) - b0) / e, gz = (relief(bp + vec2(0., e)) - b0) / e;
+                    float k = (.9 + vM.x * 1.6 + clamp(1. - vWN.y, 0., 1.) * 2.) * (1. - .75 * gRm) * (1. - .5 * vM.y) * (1. - .4 * vM.z);
+                    vec3 wn = normalize(vWN + vec3(-gx * k, 0., -gz * k));
+                    normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);
+                }`);
+        };
+        m.customProgramCacheKey = () => 'm3terrain';
+        return m;
+    }
+    const WUNI = { value: 0 };
+    function waterMat(htex) {
+        const t = T(), m = new t.MeshPhongMaterial({ color: 0x2f6b8a, transparent: true, opacity: .84, shininess: 110, specular: 0xb0c8d4, depthWrite: false });
+        m.onBeforeCompile = sh => {
+            sh.uniforms.uT = WUNI; sh.uniforms.uH = { value: htex }; sh.uniforms.uWorld = { value: new t.Vector2(WW, WH) };
+            sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.)).xyz;');
+            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+                varying vec3 vWP; uniform float uT; uniform sampler2D uH; uniform vec2 uWorld; float gFoam = 0.;
+                ${GLSL_NOISE}
+                float wave(vec2 p){ return vn2(p * .05 + vec2(uT * .05, uT * .03)) * .6 + vn2(p * .13 - vec2(uT * .08, -uT * .05)) * .3 + vn2(p * .4 + vec2(uT * .17, uT * .1)) * .18; }`)
+                .replace('#include <color_fragment>', `#include <color_fragment>
+                {
+                    float hgt = texture2D(uH, vWP.xz / uWorld).r * 40. - 20., depth = -3. - hgt;
+                    float sh = smoothstep(0., 14., depth);
+                    vec3 deep = diffuseColor.rgb, shallow = deep * 1.9 + vec3(.02, .1, .08);
+                    diffuseColor.rgb = mix(shallow, deep, sh);
+                    diffuseColor.a *= mix(.45, 1., smoothstep(0., 9., depth));
+                    float fw = fbm(vWP.xz * .06 + vec2(uT * .1, -uT * .07)), line = 1. - smoothstep(0., 3.4 + fw * 3., depth);
+                    float pulse = .6 + .4 * sin(uT * 1.6 + fw * 9.);
+                    gFoam = clamp(line * pulse * (.5 + fw), 0., 1.) * smoothstep(-2., .4, depth);
+                    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.92, .95, .95), gFoam * .85); diffuseColor.a = max(diffuseColor.a, gFoam * .9);
+                }`)
+                .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+                {
+                    vec2 bp = vWP.xz; float e = 1.5, w0 = wave(bp), gx = (wave(bp + vec2(e, 0.)) - w0) / e, gz = (wave(bp + vec2(0., e)) - w0) / e;
+                    vec3 wn = normalize(vec3(-gx * 5.5, 1., -gz * 5.5)); normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);
+                }`);
+        };
+        m.customProgramCacheKey = () => 'm3water';
+        return m;
     }
 
     function buildTrees(sc) {
@@ -646,7 +751,7 @@ const M3 = (() => {
         if (!want()) { if (on) stop(sc); return false; }
         if (!on && !start(sc)) return false;
         autoQ(delta);
-        const dt = Math.min(3, delta / 16.67); clock += delta / 1000; B3.kit.setClock(clock);
+        const dt = Math.min(3, delta / 16.67); clock += delta / 1000; B3.kit.setClock(clock); WUNI.value = clock;
         const c = sc.cameras.main; c.setBackgroundColor('rgba(0,0,0,0)'); c.setZoom(RES); c.centerOn(W / 2, H / 2);
         for (const ch of sc.children.list) if (ch.visible) ch.setVisible(false);   // 2D vrstvy sa neukazujú, ostanú len premietnuté štítky
         stepWx(dt); fit(); light();
