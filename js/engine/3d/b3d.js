@@ -1050,6 +1050,13 @@ const B3 = (() => {
             const skD = sh(skin, .78), nz = [1, 1.2, .9, 1.35, 1.05, .85, 1.25, 1.1][fv], bw = [1, 1.25, .8, 1.5, 1, .9, 1.35, 1.1][fv];
             for (const z of [-1, 1]) P.add('box', '#1a0e0a', [HX + 2.1 * hs * (1 + (nz - 1) * .15), HY - .9 * hs, z * .22 * hs], [0, 0, 0], [.1, .12, .18], b('det'));   // nozdry (nos je súčasťou hlavy zo SDF)
             P.add('rbox', skD, [HX + 1.88 * hs, HY + .55 * hs, 0], [0, 0, 0], [.3, .25, 2.0 * hs], b('det'));   // oblúk obočia
+            if (!(s.race === 'orc' || s.race === 'troll' || s.race === 'uruk')) {   // obočie vo farbe vlasov (šikmé, nad okom) a jemne začervenané líca: tvár nepôsobí plocho
+                for (const z of [-1, 1]) {
+                    P.add('rbox', hair, [HX + 1.98 * hs, HY + .72 * hs, z * .85 * hs], [z * -.14, 0, 0], [.16, .17 * (s.hero ? 1.25 : 1), .98 * hs * (1 + (bw - 1) * .2)], b('det'));
+                    P.add('sph2', mixC(skin, '#d8756a', s.hero ? .34 : .2), [HX + 1.5 * hs, HY - .55 * hs, z * 1.2 * hs], [0, 0, 0], [.14, .62 * hs, .7 * hs], b('det'));
+                }
+                if (s.hero) P.add('rbox', sh(skin, .86), [HX + 2.0 * hs, HY - .12 * hs, 0], [0, 0, 0], [.1, .55 * hs, .22 * hs], b('det'));   // stopa tieňa na hrebeni nosa
+            }
             if (s.race === 'human' || s.race === 'dwarf') {   // jazva, pehy a vrásky podľa variantu tváre
                 if (fv === 2 || fv === 5) P.add('box', '#b87a68', [HX + 1.98 * hs, HY + .1 * hs, (fv === 2 ? 1 : -1) * .9 * hs], [(fv === 2 ? 1 : -1) * .5, 0, 0], [.1, .12, 1.5 * hs], b('det'));
                 if (fv === 4 || fv === 7) for (const z of [-1, 1]) P.add('box', sh(skin, .86), [HX + 1.9 * hs, HY - .85 * hs, z * .95 * hs], [0, 0, 0], [.1, .08, .9 * hs], b('det'));
