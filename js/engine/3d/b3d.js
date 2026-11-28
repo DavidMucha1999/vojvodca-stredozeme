@@ -42,12 +42,13 @@ const B3 = (() => {
         if (PR) return PR;
         const t = T();
         PR = {
-            box: new t.BoxGeometry(1, 1, 1), cyl: new t.CylinderGeometry(.5, .5, 1, 8), cyl6: new t.CylinderGeometry(.5, .5, 1, 6), cyl12: new t.CylinderGeometry(.5, .5, 1, 12),
-            cone: new t.ConeGeometry(.5, 1, 8), cone6: new t.ConeGeometry(.5, 1, 6), sph: new t.IcosahedronGeometry(.5, 1), sph0: new t.IcosahedronGeometry(.5, 0), sph2: new t.IcosahedronGeometry(.5, 2),
-            disc: new t.CylinderGeometry(.5, .5, 1, 18), taper: new t.CylinderGeometry(.36, .5, 1, 12), taperU: new t.CylinderGeometry(.5, .36, 1, 12),
-            hemi: new t.SphereGeometry(.5, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), torus: new t.TorusGeometry(.5, .14, 6, 16).rotateX(Math.PI / 2),
+            box: new t.BoxGeometry(1, 1, 1), cyl: new t.CylinderGeometry(.5, .5, 1, 14), cyl6: new t.CylinderGeometry(.5, .5, 1, 6), cyl12: new t.CylinderGeometry(.5, .5, 1, 18),
+            cone: new t.ConeGeometry(.5, 1, 12), cone6: new t.ConeGeometry(.5, 1, 6), sph: new t.IcosahedronGeometry(.5, 1), sph0: new t.IcosahedronGeometry(.5, 0), sph2: new t.IcosahedronGeometry(.5, 3),
+            disc: new t.CylinderGeometry(.5, .5, 1, 24), taper: new t.CylinderGeometry(.36, .5, 1, 18), taperU: new t.CylinderGeometry(.5, .36, 1, 18),
+            hemi: new t.SphereGeometry(.5, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2), torus: new t.TorusGeometry(.5, .14, 8, 24).rotateX(Math.PI / 2),
             capeBox: new t.BoxGeometry(1, 1, 1, 1, 8, 1).translate(0, -.5, 0),
-            rbox: (() => { const g = new t.BoxGeometry(1, 1, 1, 3, 3, 3), p = g.attributes.position, v = new t.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const c = v.clone(), l = v.length() || 1; v.multiplyScalar(.5 / l * 1.12); c.lerp(v, .42); p.setXYZ(i, c.x, c.y, c.z); } g.computeVertexNormals(); return g; })(),   // zaoblený kváder (telo, čižmy, tvár)
+            // zaoblený kváder: 4 delenia, hrany sú stiahnuté ku guli a normály sú zmiešané s radiálnymi, takže tieňovanie plynule prechádza cez hrany (nie tvrdé steny škatule)
+            rbox: (() => { const g = new t.BoxGeometry(1, 1, 1, 4, 4, 4), p = g.attributes.position, nr = g.attributes.normal, v = new t.Vector3(), n = new t.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const c = v.clone(), l = v.length() || 1; v.multiplyScalar(.5 / l * 1.12); c.lerp(v, .5); p.setXYZ(i, c.x, c.y, c.z); n.fromBufferAttribute(nr, i).multiplyScalar(.45).addScaledVector(c.clone().normalize(), .55).normalize(); nr.setXYZ(i, n.x, n.y, n.z); } return g; })(),
             tri: (() => { const g = new t.BufferGeometry(); g.setAttribute('position', new t.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0], 3)); g.computeVertexNormals(); return g; })()
         };
         return PR;
@@ -1409,6 +1410,7 @@ const B3 = (() => {
         const vr = u.vr ?? (u.vr = Math.random()), tj = u.h ? 0 : (vr - .5) * .3, hu = u.h ? 0 : ((vr * 7) % 1 - .5) * .14;   // každý vojak má vlastný odtieň (jas aj teplo), ošúchanosť a výšku, aby oddiel nevyzeral ako kópie
         o.dirt = u.h || u.cp ? 0 : ((vr * 29) % 1) * .3;
         o.own = { dirt: { value: o.dirt * (typeof DIRT_K !== 'undefined' ? DIRT_K : 1) }, flash: { value: 0 }, tint: { value: new t.Color(1 + tj + hu, 1 + tj * .9, 1 + tj * .8 - hu) } }; o.vs = u.h || u.cp ? 1 : .92 + ((vr * 13) % 1) * .17;
+        o.vw = u.h || u.cp ? 1 : .94 + ((vr * 41) % 1) * .14; o.pst = u.h || u.cp ? 0 : (((vr * 17) % 1) - .5) * .2; o.tempo = u.h || u.cp ? 1 : .92 + ((vr * 23) % 1) * .16;   // vlastná šírka, držanie tela (zhrbenie / vzpriamenie) a tempo kroku: oddiel nekráča v rovnakom rytme
         o.cz = -.12; o.cv = 0; o.cx = 0; o.cxv = 0; o.ry0 = 0; o.pa = null;
         root.rotation.order = 'YXZ';
         if (tp.boss || tp.beast) {
@@ -1444,7 +1446,7 @@ const B3 = (() => {
         return o;
     }
     function humanRig(H, root, seat, o) {
-        const t = T(), k = skinned(H, o && o.own); k.sm.scale.setScalar(H.scale * (o && o.vs || 1)); root.add(k.sm);
+        const t = T(), k = skinned(H, o && o.own); { const sc = H.scale * (o && o.vs || 1); k.sm.scale.set(sc, sc, sc * (o && o.vw || 1)); } root.add(k.sm);
         if (seat) k.sm.position.y = seat - (H.hipY - .5) * H.scale;
         if (H.emblem && QN() >= 1) { const e = new t.Mesh(H.shield === 'kite' ? new t.PlaneGeometry(5.6, 8) : new t.CircleGeometry(3.6, 20), B3G.emblemMat(H.fac ?? 9)); e.rotation.y = Math.PI / 2; e.position.set(2.32, H.shield === 'kite' ? -.6 : 0, -.3); k.B.shd.add(e); }
         if (QN() >= 1 && H.tabX && !H.bow && H.race !== 'wraith') { const e = new t.Mesh(new t.PlaneGeometry(2.4, 2.8), B3G.emblemMat(H.fac ?? 9)); e.rotation.y = Math.PI / 2; e.position.set(H.tabX, H.tabY, 0); e.renderOrder = 1; k.B.ch.add(e); }   // vyšitý erb na kabátci
@@ -1613,11 +1615,14 @@ const B3 = (() => {
             return;
         }
         const bk = !o.mount && (o.mf || 0) < -.35, sdK = o.mount ? 0 : Math.min(1, Math.max(0, (Math.abs(o.ms || 0) - .35) / .4)), sdS = (o.ms || 0) < 0 ? -1 : 1;   // cúvanie, úkrok do strany
-        o.ph += o.sp * dt * .2 * (bk ? -.75 : 1);
-        const amt = Math.min(1, o.sp / 1.0), run = u.rout ? 1.3 : 1, breath = Math.sin(clock * 2.2 + o.id) * .5 + .5;
+        o.ph += o.sp * dt * .2 * (bk ? -.75 : 1) * (o.tempo || 1);
+        const rn = Math.max(0, Math.min(1, (o.sp - 1) / 1.1)), amt = Math.min(1, o.sp / 1.0), run = (u.rout ? 1.3 : 1) * (1 + rn * .32), breath = Math.sin(clock * 2.2 + o.id) * .5 + .5;   // rn: 0 = chôdza, 1 = plný beh (väčší krok, vyššie kolená)
         if (!o.mount) {
-            [[B.lgR, B.knR, 0], [B.lgL, B.knL, Math.PI]].forEach(([lg, kn, off]) => { const p = o.ph + off; lg.rotation.set(sdK * sdS * Math.sin(p) * .5 * amt, 0, Math.sin(p) * .62 * amt * run * (1 - sdK * .7) + (1 - amt) * .04); kn.rotation.z = -(Math.max(0, Math.cos(p)) * 1.15 * amt * run + .06 + (1 - amt) * .05); });
-            B.hip.position.y = H.hipY + Math.abs(Math.sin(o.ph)) * .55 * amt - (1 - amt) * .12 - breath * .05;
+            // chôdza: krok sa dlhšie opiera o zem a rýchlo sa zdvihne (druhá harmonická), v zaťažení sa koleno mierne pokrčí; v behu navyše dlhší zdvih kolena
+            [[B.lgR, B.knR, 0], [B.lgL, B.knL, Math.PI]].forEach(([lg, kn, off]) => { const p = o.ph + off, sw2 = Math.sin(p) + .16 * Math.sin(2 * p - .6) * amt; lg.rotation.set(sdK * sdS * Math.sin(p) * .5 * amt, 0, sw2 * .62 * amt * run * (1 - sdK * .7) + (1 - amt) * .04); kn.rotation.z = -(Math.pow(Math.max(0, Math.cos(p)), 1.25) * 1.15 * amt * run * (1 + rn * .25) + Math.max(0, -Math.cos(p)) * (.12 + rn * .22) * amt + .06 + (1 - amt) * .05); });
+            // pohyb panvy: v chôdzi je panva najvyššie, keď sú nohy pod telom (obrátené kyvadlo), v behu pri vzpere; k tomu bočný posun nad oporou a naklonenie panvy
+            B.hip.position.y = H.hipY + (Math.abs(Math.cos(o.ph)) * (1 - rn) * .5 + Math.abs(Math.sin(o.ph)) * rn * .6) * amt - (1 - amt) * .12 - breath * .05;
+            B.hip.position.z = -Math.cos(o.ph) * (.3 - rn * .12) * amt * (1 - sdK); B.hip.rotation.x = -Math.cos(o.ph) * .04 * amt * (1 - sdK);
             if (QN() >= 1) {   // nohy na svahu: nižšia noha nesie váhu, vyššia sa pokrčí (inverzná kinematika chodidiel)
                 const sc = o.scaleH || 1, ry = o.root.rotation.y, sx = Math.sin(ry), sz = Math.cos(ry), fx = Math.cos(ry), fz = -Math.sin(ry), base = o.root.position.y, L = (H.hipY - .6) * sc, lz = (H.lz || 1.4) * sc;
                 const foot = (lg, side) => { const fw = Math.sin(lg.rotation.z) * L; return heightAt(u.x + fx * fw + sx * side, u.y + fz * fw + sz * side) - base; };
@@ -1626,10 +1631,12 @@ const B3 = (() => {
                 for (const [lg, kn, d] of [[B.lgR, B.knR, dR], [B.lgL, B.knL, dL]]) { const lift = Math.min(L * .6, Math.max(0, d + drop)); if (lift > .05) { const k = 2 * Math.acos(Math.max(.25, 1 - lift / L)); lg.rotation.z += k * .5; kn.rotation.z -= k; } }
             }
         } else {
-            B.lgR.rotation.set(-.42, 0, 1.15); B.lgL.rotation.set(.42, 0, 1.15); B.knR.rotation.z = B.knL.rotation.z = -1.45; B.hip.position.y = H.hipY;
+            B.lgR.rotation.set(-.42, 0, 1.15); B.lgL.rotation.set(.42, 0, 1.15); B.knR.rotation.z = B.knL.rotation.z = -1.45; B.hip.position.y = H.hipY; B.hip.position.z = 0; B.hip.rotation.x = 0;
         }
         // trup: zhrbenie (orkovia, trollovia), predklon v behu, trhnutie pri zásahu, dýchanie
-        const lean = (H.hunch || 0) + Math.min(.32, o.sp * .1) * (o.mount ? .4 : 1) * (bk ? -.4 : 1) + (u.rout ? .2 : 0);
+        const ac = (o.sp - (o.sp0 ?? o.sp)) / Math.max(.3, dt); o.sp0 = o.sp;   // zotrvačnosť: pri rozbehu sa trup predkloní, pri zastavení vzad
+        o.ln = (o.ln || 0) + ((o.mount ? 0 : Math.max(-.14, Math.min(.2, ac * .9))) - (o.ln || 0)) * Math.min(1, .12 * dt);
+        const lean = (H.hunch || 0) + Math.min(.32, o.sp * .1) * (o.mount ? .4 : 1) * (bk ? -.4 : 1) + (u.rout ? .2 : 0) + o.ln + (o.pst || 0);
         const pr = u.lhA != null ? u.lhA - u.f : Math.PI;   // zapotácanie v smere úderu
         B.ch.rotation.set(Math.sin(pr) * (o.hit * .32 + (o.rcx || 0) * .2), 0, -lean - Math.cos(pr) * (o.hit * .38 + (o.rcx || 0) * .24)); B.ch.scale.set(1, 1 + breath * .012, 1 + breath * .008);
         if (o.rcx && !o.mount) { B.hip.position.y -= Math.abs(o.rcx) * .55; B.hip.rotation.z -= Math.cos(pr) * o.rcx * .08; }   // pri ráze podklesnú boky
@@ -1704,7 +1711,7 @@ const B3 = (() => {
         if (!u.h && !o.mount && (u.bd ?? 99) < 26 && !(o.atk > 0)) { B.ch.rotation.z -= .14; if (H.shield) { B.shL.rotation.z = Math.max(B.shL.rotation.z, .95); B.elL.rotation.z = Math.max(B.elL.rotation.z, 1); } if (o.sp < .3) { B.lgL.rotation.z += .3; B.lgR.rotation.z -= .22; B.knR.rotation.z -= .2; } }   // tlačenica v šíku: predklon, štít vpred, nohy zapreté
         { let twm = 0; if (o.mount && !o.unh) { twm = -u.f - o.root.rotation.y; twm = Math.max(-1.3, Math.min(1.3, Math.atan2(Math.sin(twm), Math.cos(twm)))); }   // jazdec sa v sedle natočí k cieľu, kôň ide rovno
             const tw = o.mount || u.rout ? twm * .75 : Math.sin(o.ph) * .16 * amt, wsh = !o.mount && amt < .25 ? Math.sin(clock * .7 + o.id * 2.1) : 0;   // protismerné otáčanie ramien a bokov pri chôdzi, prenášanie váhy v pokoji
-            B.ch.rotation.y = tw0 + aRy * .15 + tw; B.hip.rotation.y = (twm ? twm * .25 : -tw * .8) - tw0 * .25; B.ch.rotation.z += ln0; B.hip.position.z = wsh * .22; B.ch.rotation.x += wsh * .02 + Math.sin(o.ph * 2) * .02 * amt; }   // trup sa otáča so švihom
+            B.ch.rotation.y = tw0 + aRy * .15 + tw; B.hip.rotation.y = (twm ? twm * .25 : -tw * .8) - tw0 * .25; B.ch.rotation.z += ln0; B.hip.position.z += wsh * .22; B.ch.rotation.x += wsh * .02 + Math.sin(o.ph * 2) * .02 * amt; }   // trup sa otáča so švihom
         // plášť a zástava na pružine: vejú v behu, rozhojdajú sa pri otočke, dobiehajú pri zastavení
         const ry = o.root.rotation.y, dy = Math.atan2(Math.sin(ry - o.ry0), Math.cos(ry - o.ry0)); o.ry0 = ry;
         const ct = -.12 - Math.min(.7, o.sp * .25) - o.hit * .2 + Math.sin(clock * 1.3 + o.id) * .04, dd = Math.min(2, dt);
@@ -1770,16 +1777,24 @@ const B3 = (() => {
     }
     /** Kôň a varg: krok (štvortakt), klus (diagonálne páry), cval (s hojdaním tela); hlava, krk a chvost. */
     function poseMount(o, u, dt) {
-        const M = o.MB, s = o.sp, gait = gaitOf(s), offs = [[0, .5, .75, .25], [0, .5, .5, 0], [.1, 0, .6, .5]][gait], A = [.32, .5, .78][gait] * Math.min(1, s / .6);
+        const M = o.MB, s = o.sp, gait = gaitOf(s), offT = [[0, .5, .75, .25], [0, .5, .5, 0], [.1, 0, .6, .5]][gait], AT = [.32, .5, .78][gait] * Math.min(1, s / .6);
+        // plynulý prechod medzi chodmi: fázy nôh a rozmach sa pomaly dotiahnu k novému chodu (nie skok)
+        if (!o.go) { o.go = offT.slice(); o.gA = AT; }
+        const gk = Math.min(1, .1 * dt); for (let i = 0; i < 4; i++) { let d = offT[i] - o.go[i]; d -= Math.round(d); o.go[i] += d * gk; } o.gA += (AT - o.gA) * Math.min(1, .15 * dt);
+        const offs = o.go, A = o.gA;
         o.mph += s * dt / STRIDE[gait];
-        const P = o.mph * 6.283;
-        ['FR', 'FL', 'BR', 'BL'].forEach((L, i) => { const p = P + offs[i] * 6.283, front = L[0] === 'F'; M[L].rotation.z = Math.sin(p) * A * (front ? 1 : .85); M[L + 'k'].rotation.z = front ? -Math.max(0, Math.cos(p)) * (1.1 * A + .05) : Math.max(0, Math.cos(p)) * (.9 * A + .05); });
-        M.mb.position.y = o.mk.h + Math.abs(Math.sin(P * (gait === 2 ? 1 : 2))) * (gait === 2 ? 1.6 : .7) * Math.min(1, s);
-        M.mb.rotation.z = gait === 2 ? Math.sin(P) * .09 : 0;
+        const P = o.mph * 6.283, sp1 = Math.min(1, s);
+        // nohy: zdvih je ostrejší a opora dlhšia (druhá harmonická), koleno sa v zdvihu zahne viac
+        ['FR', 'FL', 'BR', 'BL'].forEach((L, i) => { const p = P + offs[i] * 6.283, front = L[0] === 'F', cs = Math.cos(p); M[L].rotation.z = (Math.sin(p) + .14 * Math.sin(2 * p - .5) * sp1) * A * (front ? 1 : .85); M[L + 'k'].rotation.z = front ? -Math.pow(Math.max(0, cs), 1.2) * (1.25 * A + .05) : Math.pow(Math.max(0, cs), 1.2) * (1.0 * A + .05); });
+        const bob = gait === 2 ? 1.6 : gait === 1 ? .9 : .5;
+        M.mb.position.y = o.mk.h + Math.abs(Math.sin(P * (gait === 2 ? 1 : 2))) * bob * sp1;
+        // trup: v cvale sa hojdá dopredu a dozadu, v kroku sa mierne nakláňa zo strany na stranu a dopredu a dozadu s krokmi predných nôh
+        M.mb.rotation.z = gait === 2 ? Math.sin(P) * .09 : Math.sin(P * 2 + 1) * .018 * sp1;
+        M.mb.rotation.x = gait === 2 ? Math.sin(P + .8) * .03 * sp1 : Math.sin(P) * (gait ? .015 : .03) * sp1;
         if (o.spook > 0) o.spook -= dt;
         const rear = u.h ? (typeof CMB !== 'undefined' ? CMB.rear : 0) : u.rear > 0 ? u.rear : o.spook > 0 ? o.spook : 0;
         if (rear > 0) { const k = Math.min(1, rear / 12) * Math.min(1, (45 - rear) / 8 + .2); M.mb.rotation.z = .62 * k; M.mb.position.y = o.mk.h + 4 * k; M.FR.rotation.z = M.FL.rotation.z = 1 * k; M.FRk.rotation.z = M.FLk.rotation.z = -1.3 * k; M.BR.rotation.z = M.BL.rotation.z = -.5 * k; M.nk.rotation.z = .3 * k; }   // kôň sa vzopne
-        let nkT = Math.sin(P * (gait === 2 ? 1 : 2)) * .07 * Math.min(1, s) + (s < .2 ? Math.sin(clock * .7 + o.id) * .05 - .04 : 0), hdT = null;
+        let nkT = (gait === 1 ? Math.sin(P * 2) * .04 : Math.sin(P - .6) * (gait === 2 ? .1 : .09)) * sp1 + (s < .2 ? Math.sin(clock * .7 + o.id) * .05 - .04 : 0), hdT = null;
         if (s < .15 && !(rear > 0)) {   // kôň v pokoji: spása trávu, pohodí hlavou, hrabe kopytom
             const ph = (clock * .22 + o.id * .71) % 5;
             if (ph < 1.6 && !u.h && !o.mk.wolf) { nkT = -.95; hdT = .5 + Math.sin(clock * 3 + o.id) * .08; }
@@ -1789,7 +1804,7 @@ const B3 = (() => {
         if (rear > 0) nkT = M.nk.rotation.z;
         o.nk = (o.nk ?? nkT) + (nkT - (o.nk ?? nkT)) * Math.min(1, .12 * dt); M.nk.rotation.z = o.nk;
         M.hd.rotation.z = hdT != null ? hdT : -M.nk.rotation.z * .6;
-        M.tl.rotation.z = .25 + Math.min(.7, s * .2) + Math.sin(clock * 2.1 + o.id) * .08; M.tl.rotation.x = Math.sin(clock * 1.4 + o.id) * .2;
+        M.tl.rotation.z = .25 + Math.min(.7, s * .2) + Math.sin(clock * 2.1 + o.id) * .08; M.tl.rotation.x = Math.sin(clock * 1.4 + o.id) * .2 + Math.sin(P - .9) * (gait === 2 ? .22 : .14) * sp1;   // chvost sa vlní s krokom, s oneskorením za telom
         // jazdec sa hojdá s koňom
         if (o.sm && !o.unh) o.sm.position.y = o.mk.seat - (o.H.hipY - .5) * o.H.scale + (M.mb.position.y - o.mk.h) * o.mk.k;
         if (o.sm && !o.unh) o.sm.rotation.z = M.mb.rotation.z * .6;

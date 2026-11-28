@@ -87,6 +87,9 @@ const LoadScr = (() => {
     }
     /** Ilustrácia na celú plochu (assets/nacitanie-bitky.webp), hore a dole stmavená, aby bol text čitateľný. Kým sa nenačíta, platí kreslená scéna. */
     let pic = null;
+    /** Obrázok sa načíta vopred (hneď po spustení hry), aby pred bitkou nebolo vidno ani na okamih iné pozadie. */
+    if (typeof Image === 'function') { const im = new Image(); im.onload = () => { pic = im; }; im.src = 'assets/nacitanie-bitky.webp'; }
+    const dark = (W, H) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.fillStyle = '#0b0806'; x.fillRect(0, 0, W, H); return c; };
     function picBg(W, H) {
         const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), k = Math.max(W / pic.width, H / pic.height);
         x.drawImage(pic, (W - pic.width * k) / 2, (H - pic.height * k) / 2, pic.width * k, pic.height * k);
@@ -99,7 +102,7 @@ const LoadScr = (() => {
         const x = cv.getContext('2d'), W = cv.width, H = cv.height, t = (performance.now() - t0) / 1000;
         x.drawImage(bg, 0, 0);
         // salva šípov ponad bojisko (len na kreslenom pozadí)
-        if (!pic && arrows.length < 70 && Math.random() < .5) { const L = Math.random() < .5; arrows.push({ x: L ? W * (.1 + Math.random() * .25) : W * (.65 + Math.random() * .25), y: H * .58, vx: (L ? 1 : -1) * W * (.0045 + Math.random() * .002), vy: -H * (.011 + Math.random() * .004), l: 0 }); }
+        if (!pic && typeof Image !== 'function' && arrows.length < 70 && Math.random() < .5) { const L = Math.random() < .5; arrows.push({ x: L ? W * (.1 + Math.random() * .25) : W * (.65 + Math.random() * .25), y: H * .58, vx: (L ? 1 : -1) * W * (.0045 + Math.random() * .002), vy: -H * (.011 + Math.random() * .004), l: 0 }); }
         x.lineCap = 'round';
         for (let i = arrows.length - 1; i >= 0; i--) { const a = arrows[i]; a.x += a.vx; a.y += a.vy; a.vy += H * .00022; a.l++; if (a.y > H * .66 || a.l > 300) { arrows.splice(i, 1); continue; } x.strokeStyle = 'rgba(20,12,10,.85)'; x.lineWidth = Math.max(1, H / 500); x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(a.x - a.vx * 3, a.y - a.vy * 3); x.stroke(); }
         // iskry stúpajú z bojiska
@@ -133,7 +136,7 @@ const LoadScr = (() => {
             const host = (typeof game !== 'undefined' && game.canvas) || document.getElementById('game') || document.body, rc = host.getBoundingClientRect(), W = Math.max(320, Math.round(rc.width) || innerWidth), H = Math.max(240, Math.round(rc.height) || innerHeight);
             el = document.createElement('div'); el.id = 'loadScr'; el.style.cssText = 'position:fixed;left:' + rc.left + 'px;top:' + rc.top + 'px;width:' + W + 'px;height:' + H + 'px;z-index:100000;background:#000;opacity:1;transition:opacity .35s;pointer-events:auto';
             cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.style.cssText = 'width:100%;height:100%;display:block'; el.appendChild(cv); document.body.appendChild(el);
-            bg = paint(W, H); draw();
+            bg = pic || typeof Image !== 'function' ? (pic ? picBg(W, H) : paint(W, H)) : dark(W, H); draw();
             const mine = el, show = im => { pic = im; if (el === mine) bg = picBg(W, H); };
             if (pic) bg = picBg(W, H);
             else if (typeof Image === 'function') { const im = new Image(); im.onload = () => show(im); im.src = 'assets/nacitanie-bitky.webp'; }
