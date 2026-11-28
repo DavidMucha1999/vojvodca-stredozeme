@@ -1640,14 +1640,14 @@ const B3 = (() => {
         const pr = u.lhA != null ? u.lhA - u.f : Math.PI;   // zapotácanie v smere úderu
         B.ch.rotation.set(Math.sin(pr) * (o.hit * .32 + (o.rcx || 0) * .2), 0, -lean - Math.cos(pr) * (o.hit * .38 + (o.rcx || 0) * .24)); B.ch.scale.set(1, 1 + breath * .012, 1 + breath * .008);
         if (o.rcx && !o.mount) { B.hip.position.y -= Math.abs(o.rcx) * .55; B.hip.rotation.z -= Math.cos(pr) * o.rcx * .08; }   // pri ráze podklesnú boky
-        if (u.h) { B.hd.scale.setScalar(fpv && lookOn() && !photo ? .001 : 1); B.hd.rotation.z = lookOn() ? Math.max(-.6, Math.min(.5, lp * .6)) : 0; }   // v prvej osobe bez vlastnej hlavy
+        if (u.h) { B.hd.scale.setScalar(fpv && lookOn() && !photo && !intro ? .001 : 1); B.hd.rotation.z = lookOn() ? Math.max(-.6, Math.min(.5, lp * .6)) : 0; }   // v prvej osobe bez vlastnej hlavy
         if (u.h && (CMB.kickT || 0) > 0) { const k = Math.sin((1 - CMB.kickT / 16) * Math.PI); B.lgR.rotation.z = 1.5 * k; B.knR.rotation.z = -.15; }   // kopnutie
         // ruky
         const sw = Math.sin(o.ph) * amt;
         let aR = (H.spear ? .9 : .2) - sw * .45, aRy = 0, eR = H.spear ? 1.1 : .5 + breath * .05, aL = H.bow ? .35 : .3 + sw * .4, eL = H.shield ? .9 : .45;
         // údery ako vo Warbande: kľúčové pózy podľa druhu zbrane (SWP), čas z bojovej simulácie (nápriah C.rd / u.wu, let čepele C.sw / u.as)
         let wz = H.spear ? 0 : .45, wy = 0, tw0 = 0, ln0 = 0;   // zápästie (sklon a pootočenie zbrane), vytočenie a záklon trupu
-        const fpH = u.h && fpv && lookOn() && !photo, cls = H.spear ? 'spear' : 'one', R0 = () => [aR, aRy, eR, wz, wy, 0, 0], setK = k => { [aR, aRy, eR, wz, wy, tw0, ln0] = k; }, mixK = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)), ease = k => k * k * (3 - 2 * k);
+        const fpH = u.h && fpv && lookOn() && !photo && !intro, cls = H.spear ? 'spear' : 'one', R0 = () => [aR, aRy, eR, wz, wy, 0, 0], setK = k => { [aR, aRy, eR, wz, wy, tw0, ln0] = k; }, mixK = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)), ease = k => k * k * (3 - 2 * k);
         const wind = (d, p) => { const P = swingKeys(cls, d, fpH); setK(mixK(R0(), P.W, ease(Math.min(1, p)))); };
         const strike = (d, p) => { const P = swingKeys(cls, d, fpH); setK(p < .45 ? mixK(P.W, P.I, ease(p / .45)) : mixK(P.I, P.E, ease((p - .45) / .55))); };
         if (u.wu > 0 && u.wu0) wind(u.wd ? AI_D[u.wd] : 'u', (1 - u.wu / u.wu0) * 1.25);   // nápriah – smer čitateľný z pózy
@@ -1663,7 +1663,7 @@ const B3 = (() => {
             if (C2.draw > 0 && H.bow) { aL = 1.55; eL = 0; aR = 1.5; eR = 2.3 * Math.min(1, C2.draw / 20); aRy = .32; }
         }
         if (H.bow && !(o.atk > 0) && !(u.h && C2.draw > 0)) { aL = .5 + sw * .3; eL = .4; }
-        if (u.h && fpv && lookOn() && !C2.rd && !C2.sw && !(C2.swing && C2.swing.t > 0) && !C2.blk && !(C2.draw > 0)) { aR = FPP.aR; eR = FPP.eR; aRy = FPP.aRy; if (!H.bow) { aL = FPP.aL; eL = FPP.eL; } }   // prvá osoba: zbraň a štít pred sebou
+        if (u.h && fpv && lookOn() && !intro && !C2.rd && !C2.sw && !(C2.swing && C2.swing.t > 0) && !C2.blk && !(C2.draw > 0)) { aR = FPP.aR; eR = FPP.eR; aRy = FPP.aRy; if (!H.bow) { aL = FPP.aL; eL = FPP.eL; } }   // prvá osoba: zbraň a štít pred sebou
         if (!u.t && !u.h && u.hx != null && typeof fmOf === 'function' && fmOf(u) === 'wall' && !(o.atk > 0) && !(u.wu > 0)) { aL = 1.2; eL = 1; }   // štítový val: štíty vpred
         if (u.boss && u.atk) { const p = 1 - u.atk.t / u.atk.t0; wind('u', Math.min(1, p * 1.3)); }   // Kráľ trollov dvíha kyjak
         if (u.rout) { aR = 2.4 + sw * .4; eR = 1.2; aL = 2.4 - sw * .4; eL = 1.2; }
@@ -2149,6 +2149,7 @@ const B3 = (() => {
     }
     /** Kamera ako vo Warbande: myš otáča (yaw, lp), tretia osoba za plecom alebo prvá osoba z hlavy hrdinu. */
     function lookCam(dt) {
+        clampMountYaw();
         const h = typeof camUnit === 'function' ? camUnit() : U[0], t = T(), o = units.get(h), F = new t.Vector3(Math.cos(lp) * Math.cos(yaw), Math.sin(lp), Math.cos(lp) * Math.sin(yaw)), Rt = new t.Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
         const head = new t.Vector3(); if (o && o.B) o.B.hd.getWorldPosition(head); else head.set(h.x, heightAt(h.x, h.y) + ((h.h ? G.eq.m && !h.dis : typeof mounted === 'function' && mounted(h)) ? 40 : 22), h.y);
         let pos;
@@ -2196,7 +2197,13 @@ const B3 = (() => {
         CMB.aim3 = { yaw: Math.atan2(P.z - h.y, P.x - h.x), pitch: Math.atan2(P.y - sY, Math.max(1, Math.hypot(P.x - h.x, P.z - h.y))) };
         if (hitT) { ptr.x = P.x - bc.x; ptr.y = P.z - bc.y; } else { ptr.x = h.x + Math.cos(yaw) * 200 - bc.x; ptr.y = h.y + Math.sin(yaw) * 200 - bc.y; }
     }
-    function lookMove(dx, dy) { if (!on || photo) return; yaw += dx * .0026; lp = Math.max(-1.15, Math.min(.95, lp - dy * .0026)); }
+    /** Na koni sa pohľad nedá otáčať dookola: smer pohľadu zostáva v rozsahu ±110° voči smeru koňa (ako vo Warbande); ďalej sa treba otočiť koňom. */
+    function clampMountYaw() {
+        const o = units.get(U[0]); if (!o || !o.mount || o.unh || !U[0] || U[0].hp <= 0 || !lookOn()) return;
+        const hd = -o.root.rotation.y; let d = Math.atan2(Math.sin(yaw - hd), Math.cos(yaw - hd)); const L = 1.92;
+        if (Math.abs(d) > L) yaw = hd + Math.sign(d) * L;
+    }
+    function lookMove(dx, dy) { if (!on || photo) return; yaw += dx * .0026; clampMountYaw(); lp = Math.max(-1.15, Math.min(.95, lp - dy * .0026)); }
     function toggleFP() { if (!on) return; fpv = !fpv; if (typeof OPT !== 'undefined') { OPT.view = fpv ? 'fp' : 'tp'; if (typeof saveOpt === 'function') saveOpt(); } if (typeof wbMsg === 'function') wbMsg(fpv ? 'Pohľad z prvej osoby' : 'Pohľad z tretej osoby', '#e8d8a8'); }
     function lightsFollow(x, y, dt) {
         const h = typeof camUnit === 'function' ? camUnit() : U[0];
