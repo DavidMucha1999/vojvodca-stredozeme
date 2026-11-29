@@ -46,7 +46,8 @@ const B3 = (() => {
             cone: new t.ConeGeometry(.5, 1, 12), cone6: new t.ConeGeometry(.5, 1, 6), sph: new t.IcosahedronGeometry(.5, 1), sph0: new t.IcosahedronGeometry(.5, 0), sph2: new t.IcosahedronGeometry(.5, 3),
             disc: new t.CylinderGeometry(.5, .5, 1, 24), taper: new t.CylinderGeometry(.36, .5, 1, 18), taperU: new t.CylinderGeometry(.5, .36, 1, 18),
             hemi: new t.SphereGeometry(.5, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2), torus: new t.TorusGeometry(.5, .14, 8, 24).rotateX(Math.PI / 2),
-            capeBox: new t.BoxGeometry(1, 1, 1, 1, 8, 1).translate(0, -.5, 0),
+            capeFlat: (() => { const h = new t.BoxGeometry(1, 1, 1, 1, 1, 10).translate(0, -.5, 0), p = h.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setX(i, p.getX(i) + Math.sin(z * 12 + 2.1) * .95 * (.6 + .4 * Math.sin(z * 5 + 1)) * (.5 / .58)); } h.computeVertexNormals(); return h; })(),   // lem plášťa sleduje záhyby na okraji
+            capeBox: (() => { const g = new t.BoxGeometry(1, 1, 1, 1, 10, 10).translate(0, -.5, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), z = p.getZ(i), d = -y; p.setX(i, p.getX(i) + Math.sin(z * 12 + d * 2.2) * (.05 + d * .9) * (.6 + .4 * Math.sin(z * 5 + 1))); } g.computeVertexNormals(); return g; })(),   // plášť so záhybmi: vlnky pribúdajú smerom k lemu
             // zaoblený kváder: 4 delenia, hrany sú stiahnuté ku guli a normály sú zmiešané s radiálnymi, takže tieňovanie plynule prechádza cez hrany (nie tvrdé steny škatule)
             rbox: (() => { const g = new t.BoxGeometry(1, 1, 1, 4, 4, 4), p = g.attributes.position, nr = g.attributes.normal, v = new t.Vector3(), n = new t.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const c = v.clone(), l = v.length() || 1; v.multiplyScalar(.5 / l * 1.12); c.lerp(v, .5); p.setXYZ(i, c.x, c.y, c.z); n.fromBufferAttribute(nr, i).multiplyScalar(.45).addScaledVector(c.clone().normalize(), .55).normalize(); nr.setXYZ(i, n.x, n.y, n.z); } return g; })(),
             tri: (() => { const g = new t.BufferGeometry(); g.setAttribute('position', new t.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0], 3)); g.computeVertexNormals(); return g; })()
@@ -1193,7 +1194,7 @@ const B3 = (() => {
             P.add('rbox', sh(leather, 1.1), [D * .1, -.8, -W * .52], [0, 0, 0], [1.6, 2.2, 1.9], bt('hip', 3)).add('box', trimC, [D * .1 + .9, -.5, -W * .52], [0, 0, 0], [.1, .5, .5], bm('hip', 1));
         }
         if (s.cape || s.hero) { const cc = s.hero ? sh(team, .6) : s.cape || team; P.add('capeBox', cc, [0, 0, 0], [0, 0, 0], [.5, H + 3.5, W * .95], { b: 'cape', cl: [0, H + 3.5, 1], t: 2, rigid: 1 });
-            if (s.hero) P.add('capeBox', trimC, [0, -(H + 3.5) + 1.3, 0], [0, 0, 0], [.58, 1.3, W * .97], { b: 'cape', cl: [0, H + 3.5, 1], t: 2, rigid: 1 });   // zlatý lem plášťa hrdinu
+            if (s.hero) P.add('capeFlat', trimC, [0, -(H + 3.5) + 1.3, 0], [0, 0, 0], [.58, 1.3, W * .97], { b: 'cape', cl: [0, H + 3.5, 1], t: 2, rigid: 1 });   // zlatý lem plášťa hrdinu
             if (!noTab) { P.add('sph2', sh(cc, 1.08), [-.4, H - .6, 0], [0, 0, 0], [D * .95, 2.2, W * 1.02], bt('ch', 2)).add('sph', '#d8b450', [D * .5 + .15, H - .5, 0], [0, 0, 0], [.8, .8, .8], bm('ch', 1));   // golier plášťa a spona na krku
                 for (const z of [-1, 1]) P.add('sph2', sh(cc, .92), [-.7, H - 1.2, z * (W / 2 - .3)], [0, 0, z * .15], [D * .8, 1.9, 2.8], bt('ch', 2)); } }   // záhyby plášťa na pleciach
         // manžety čižiem (okraj čižmy pod kolenom) a špičky
@@ -1312,12 +1313,12 @@ const B3 = (() => {
                 P.add('taper', s.team || '#6a2a2a', [0, -3.6, 0], [0, 0, 0], [24, 6, 9.6], { b: 'mb', cl: [-1, 6, .25] });
             }
 
-            for (let i = 0; i < 6; i++) P.add('rbox', mane, [.6 + i * 1.05, 4.2 + i * 1.25, 0], [0, 0, -.62], [1.4, 2.8, .9], { b: 'nk', cl: [20, 1, .22] });   // hriva veje
+            for (let i = 0; i < 10; i++) { const q = i / 9, z = ((i * 7) % 5 - 2) * .16, ln = 2.9 + ((i * 5) % 4) * .55 - q * .4; P.add('cone', sh(mane, .85 + ((i * 3) % 4) * .1), [.3 + q * 5.6 - ln * .12, 4.1 + q * 6.6 + ln * .22, z], [z * .5, 0, -.62 - .12 * ((i & 1) - .5)], [1.05 - q * .2, ln, .5 + (i & 1) * .15], { b: 'nk', cl: [20, 1, .24] }); }   // hriva: pramene rôznej dĺžky, veje
             P.add('sph2', sh(c, .55), [5.6, -2.7, .55], [0, 0, 0], [.5, .4, .4], b('hd')).add('sph2', sh(c, .55), [5.6, -2.7, -.55], [0, 0, 0], [.5, .4, .4], b('hd'));   // nozdry
             for (const z of [-1, 1]) P.add('cone', c, [-.6, 2.6, z * 1], [z * .2, 0, -.2], [.7, 2, .7], b('hd')).add('box', kind === 'dark' || H.redEye ? '#ff3010' : '#0a0806', [1.9, .9, z * 1.62], [0, 0, 0], [.7, .6, .2], b('hd')).add('box', '#2a1a10', [2.6, -.4, z * 1.25], [0, 0, 1], [.25, 4.6, .25], b('hd'));
             P.add('box', mane, [-.8, 2.4, 0], [0, 0, .5], [1.2, 2.2, 1.6], b('hd'));
             if (H.plume) P.add('cone', H.plume, [-.6, 4.4, 0], [0, 0, .3], [1.2, 3.6, 1.2], b('hd'));
-            P.add('taper', mane, [-1.6, -3.4, 0], [0, 0, .45], [1.8, 8, 1.6], { b: 'tl', cl: [0, 8, .7] });
+            for (let i = 0; i < 5; i++) { const z = (i - 2) * .3, L = 8.8 - Math.abs(i - 2) * .9 + (i & 1) * .6; P.add('cone', sh(mane, .78 + (i % 3) * .1), [-1.6 - Math.abs(i - 2) * .12, -3.4 - (L - 8) * .45, z], [z * .1, 0, Math.PI + .45 + (i - 2) * .03], [1.1, L, 1.0], { b: 'tl', cl: [0, 8, .7] }); }   // chvost: viac prameňov
             // postroj: ohlávka s lícnymi remienkami a strmeňmi, prsný remeň, čelný chochol a stuha v chvoste vo farbe frakcie
             const lea = '#2a1c12', tm = s.team || '#6a2a2a';
             P.add('torus', lea, [2.5, .1, 0], [0, 0, 1.0], [3.2, .45, 3.1], b('hd')).add('torus', lea, [3.3, -1.2, 0], [0, 0, 1.0], [2.6, .4, 2.5], b('hd')).add('box', lea, [1.3, 1.2, 0], [0, 0, .2], [.3, 2.8, 2.6], b('hd'))
