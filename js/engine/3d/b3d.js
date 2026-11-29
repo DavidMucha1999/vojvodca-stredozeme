@@ -106,6 +106,7 @@ const B3 = (() => {
                     if (o.m) nm += cnt;
                     o0 += cnt; g.dispose();
                 }
+                if (BN && !lod) bakeAO(pos, nor, col, n - nt);
                 const out = new t.BufferGeometry(); out.setAttribute('position', new t.BufferAttribute(pos, 3)); out.setAttribute('normal', new t.BufferAttribute(nor, 3)); out.setAttribute('color', new t.BufferAttribute(col, 3)); out.setAttribute('aCloth', new t.BufferAttribute(cl, 1)); out.setAttribute('aMat', new t.BufferAttribute(mt, 1));
                 if (BN) { out.setAttribute('skinIndex', new t.Uint16BufferAttribute(si, 4)); out.setAttribute('skinWeight', new t.BufferAttribute(sw, 4)); out.setAttribute('aP1', new t.BufferAttribute(p1, 3)); out.setAttribute('aP2', new t.BufferAttribute(p2, 3)); out.setAttribute('aCls', new t.BufferAttribute(cls, 1)); }
                 if (uv) out.setAttribute('uv', new t.BufferAttribute(uv, 2));
@@ -114,6 +115,38 @@ const B3 = (() => {
                 return out;
             }
         };
+    }
+    /** Ambient occlusion „vypečené“ do farieb vrcholov: telo sa v pokojovej póze zvoxeluje a z každého vrcholu sa vyšle zväzok lúčov od povrchu;
+     *  záhyby (pod bradou, pod prilbou, v podpazuší, medzi nohami, pod opaskom a nárameníkmi, za štítom) stmavnú. Počíta sa raz pre šablónu postavy. */
+    function bakeAO(pos, nor, col, n) {
+        if (n < 60) return;
+        let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+        for (let i = 0; i < n; i++) { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+        let cs = .8; const dim = c => Math.ceil((x1 - x0) / c) + 8; let nx, ny, nz;
+        for (;; cs *= 1.25) { nx = dim(cs); ny = Math.ceil((y1 - y0) / cs) + 8; nz = Math.ceil((z1 - z0) / cs) + 8; if (nx * ny * nz < 2.5e6) break; }
+        const occ = new Uint8Array(nx * ny * nz), ix = x => Math.floor((x - x0) / cs) + 4, iy = y => Math.floor((y - y0) / cs) + 4, iz = z => Math.floor((z - z0) / cs) + 4;
+        const mark = (x, y, z) => { occ[(iz(z) * ny + iy(y)) * nx + ix(x)] = 1; };
+        for (let i = 0; i + 2 < n; i += 3) {   // trojuholníky sa vzorkujú hustejšie ako bunka
+            const ax = pos[i * 3], ay = pos[i * 3 + 1], az = pos[i * 3 + 2], bx = pos[i * 3 + 3], by = pos[i * 3 + 4], bz = pos[i * 3 + 5], cx = pos[i * 3 + 6], cy = pos[i * 3 + 7], cz = pos[i * 3 + 8];
+            const L = Math.max(Math.hypot(bx - ax, by - ay, bz - az), Math.hypot(cx - ax, cy - ay, cz - az), Math.hypot(cx - bx, cy - by, cz - bz)), m = Math.min(40, Math.max(1, Math.ceil(L / (cs * .7))));
+            for (let u = 0; u <= m; u++) for (let v = 0; v <= m - u; v++) { const a = u / m, b = v / m, c = 1 - a - b; mark(ax * a + bx * b + cx * c, ay * a + by * b + cy * c, az * a + bz * b + cz * c); }
+        }
+        const T0 = 1.5 * cs, D = [1.2, 2.6, 4.4, 6.8].map(k => k * cs), W = [1, .8, .6, .4], tmp = [0, 0, 0];
+        for (let i = 0; i < n; i++) {
+            const nx0 = nor[i * 3], ny0 = nor[i * 3 + 1], nz0 = nor[i * 3 + 2], px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2];
+            let ux = 0, uy = 1, uz = 0; if (Math.abs(ny0) > .9) { ux = 1; uy = 0; }   // dotyčnice k normále
+            let tx = uy * nz0 - uz * ny0, ty = uz * nx0 - ux * nz0, tz = ux * ny0 - uy * nx0; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+            const bx = ny0 * tz - nz0 * ty, by = nz0 * tx - nx0 * tz, bz = nx0 * ty - ny0 * tx;
+            let sum = 0, wsum = 0;
+            for (let r = 0; r < 7; r++) {
+                let dx, dy, dz; if (r === 0) { dx = nx0; dy = ny0; dz = nz0; } else { const a = (r - 1) * 1.0472, ca = Math.cos(a) * .82, sa = Math.sin(a) * .82, up = .57; dx = nx0 * up + tx * ca + bx * sa; dy = ny0 * up + ty * ca + by * sa; dz = nz0 * up + tz * ca + bz * sa; }
+                const sx = px + nx0 * T0 * .4, sy = py + ny0 * T0 * .4, sz = pz + nz0 * T0 * .4; let hit = 0;
+                for (let k = 0; k < 4; k++) { const d = D[k] + (r ? 0 : .5 * cs); if (occ[(iz(sz + dz * d) * ny + iy(sy + dy * d)) * nx + ix(sx + dx * d)]) { hit = W[k]; break; } }
+                const w = r === 0 ? 1.4 : 1; sum += hit * w; wsum += w;
+            }
+            const ao = 1 - .62 * (sum / wsum), f = .55 + .45 * ao;
+            col[i * 3] *= f; col[i * 3 + 1] *= f; col[i * 3 + 2] *= f;
+        }
     }
     // ---------- tvarované telá: SDF (hladko zliate elipsoidy a kužeľové valce) → povrch metódou surface nets ----------
     const SDF = {
@@ -342,7 +375,7 @@ const B3 = (() => {
     }
     const SDFC = new Map();
     /** Ľudské (elfské, orkské, trolie…) telo zo SDF v pokojovej póze; vrátené z vyrovnávacej pamäte podľa rasy. */
-    function bodySDF(race, rc, BN, key, low) {
+    function bodySDF(race, rc, BN, key, low, fine) {
         key = (key || race) + (low ? ':lo' : ''); if (SDFC.has(key)) return SDFC.get(key);
         const { W, D, H, lt, ls, a1, a2 } = rc, bk = { orc: 1.12, uruk: 1.14, troll: 1.28, dwarf: 1.14, elf: .88, hobbit: .95, wraith: .9 }[race] || 1;
         const J = b => { const e = BN.rest[b].elements; return [e[12], e[13], e[14]]; }, add = (a, d) => [a[0] + d[0], a[1] + d[1], a[2] + d[2]];
@@ -362,7 +395,7 @@ const B3 = (() => {
             ex.push([kn, add(K, [-.35, -ls * .32, 0]), [1.0 * bk, ls * .3, .95 * bk], .5]);   // lýtko
             ex.push([lg, add(L, [.3, -lt * .42, 0]), [1.2 * bk, lt * .32, 1.1 * bk], .6], [el, add(E, [.15, -a2 * .3, 0]), [.82 * bk, a2 * .27, .8 * bk], .4]);   // stehenný sval a predlaktie
         }
-        const R = Math.max(D, W) * .8 + 3.2, M = sdfMesh(segs, ex, [-R, 0, -R], [R, hip[1] + .8 + H + 1.4, R], low ? .9 : .42, BN);   // low: hrubšie telo pre vzdialený zástup
+        const R = Math.max(D, W) * .8 + 3.2, M = sdfMesh(segs, ex, [-R, 0, -R], [R, hip[1] + .8 + H + 1.4, R], low ? .9 : fine ? .3 : .42, BN);   // low: hrubšie telo pre vzdialený zástup
         SDFC.set(key, M); return M;
     }
     /** Hlava zo SDF: lebka, stredná časť tváre, sánka, brada, lícne kosti, obočnicové oblúky a ušné chrupavky – hladko zliate, s variantom podľa fv a rasy. */
@@ -993,7 +1026,7 @@ const B3 = (() => {
             const mix = (bn, y) => { const r = regionOf(bn, y); return r[0] === skin ? ['#ffffff', 0, false, 1] : r; }, lo = sdfGeos(modelBody(BN, rc, true), regionOf);
             sdfGeos(modelBody(BN, rc, false), mix).forEach(([g, metal, tx]) => P.add(g, '#ffffff', [0, 0, 0], [0, 0, 0], [1, 1, 1], { pre: 1, m: metal, tex: tx ? 1 : 0, lod: tx ? null : (lo.find(x => x[1] === metal) || [])[0] }));
         } else if (MM) { const lo = sdfGeos(modelBody(BN, rc, true), regionOf); sdfGeos(modelBody(BN, rc, false), regionOf).forEach(([g, metal], i) => P.add(g, '#ffffff', [0, 0, 0], [0, 0, 0], [1, 1, 1], { pre: 1, m: metal, lod: (lo.find(x => x[1] === metal) || [])[0] })); }   // telo z modelu (Meshy)
-        else { const bk0 = (s.race || 'human') + ':' + (rc.fvk || 0), lo = sdfGeos(bodySDF(s.race || 'human', rc, BN, bk0, true), regionOf); for (const [g, metal] of sdfGeos(bodySDF(s.race || 'human', rc, BN, bk0), regionOf)) P.add(g, '#ffffff', [0, 0, 0], [0, 0, 0], [1, 1, 1], { pre: 1, m: metal, lod: (lo.find(x => x[1] === metal) || [])[0] }); }
+        else { const bk0 = (s.race || 'human') + ':' + (rc.fvk || 0), lo = sdfGeos(bodySDF(s.race || 'human', rc, BN, bk0, true), regionOf); for (const [g, metal] of sdfGeos(bodySDF(s.race || 'human', rc, BN, s.hero ? bk0 + ':h' : bk0, false, !!s.hero), regionOf))   /* hrdina a spoločníci: jemnejšia sieť tela (pohľad zblízka) */ P.add(g, '#ffffff', [0, 0, 0], [0, 0, 0], [1, 1, 1], { pre: 1, m: metal, lod: (lo.find(x => x[1] === metal) || [])[0] }); }
         const GA = MM && !fullTex && armorModel(s.am) ? s.am : null;   // brnenie z modelu (Meshy) nasadené na telo
         if (GA) { const hi = garmentGeos(GA, BN, rc), lo = garmentGeos(GA, BN, rc, true); hi.forEach((g, metal) => { if (g) P.add(g, '#ffffff', [0, 0, 0], [0, 0, 0], [1, 1, 1], { pre: 1, m: metal, lod: lo[metal] || g }); }); }
         const noTab = (fullTex && s.race !== 'orc') || !!GA;   // trollovia, Nazgûl a uruci bez kabátca a opasku (majú vlastný vzhľad); brnenie z modelu má vlastný opasok a šosy
@@ -1169,8 +1202,8 @@ const B3 = (() => {
         const sleeve = mA ? armor : sh(armor, .9), fore = mA ? armor : s.race === 'orc' || s.race === 'troll' ? skin : sh(armor, .85), sT = fab(sleeve), fT = fore === skin ? 0 : fab(fore);
         P.add('cyl12', leather, [0, -a2 + 1.3, 0], [0, 0, 0], [2.4, 2, 2.4], bt('elR', 3))
         ; if (!MM) { P.add('sph2', mA ? sh(armor, .9) : skin, [.1, -.6, 0], [0, 0, 0], [1.5, 1.9, 1.3], { b: 'hR', m: mA }).add('sph2', mA ? sh(armor, .96) : sh(skin, .96), [.55, -.35, 0], [0, 0, 0], [.9, 1.1, 1.35], { b: 'hR', m: mA }).add('cyl12', mA ? sh(armor, .75) : sh(leather, 1.1), [0, .15, 0], [0, 0, 0], [1.75, 1.05, 1.75], { b: 'hR', t: mA ? 0 : 3, m: mA });
-        for (let i = 0; i < 4; i++) P.add('cyl6', mA ? sh(armor, .9) : skin, [.62, -.25 - i * .42, 0], [Math.PI / 2, 0, 0], [.42, 1.35, .42], { b: 'hR', m: mA });   // prsty okolo rukoväte
-        P.add('cyl6', mA ? sh(armor, .9) : skin, [.35, -.15, .65], [.5, 0, -.6], [.42, 1, .42], { b: 'hR', m: mA }); }   // palec
+        for (let i = 0; i < 4; i++) P.add('cyl12', mA ? sh(armor, .9) : skin, [.62, -.25 - i * .42, 0], [Math.PI / 2, 0, 0], [.42, 1.35, .42], { b: 'hR', m: mA });   // prsty okolo rukoväte
+        P.add('cyl12', mA ? sh(armor, .9) : skin, [.35, -.15, .65], [.5, 0, -.6], [.42, 1, .42], { b: 'hR', m: mA }); }   // palec
         if (!MM) for (const hb of ['hR', 'hL']) {   // kĺby prstov, rukavica s manžetou a pásikom
             const gl = s.wg !== 0 || mA, gc = mA ? sh(armor, .8) : sh(leather, 1.05);
             for (let i = 0; i < 4; i++) P.add('sph2', mA ? sh(armor, .98) : sh(skin, .94), [.66, -.25 - i * .42, 0], [0, 0, 0], [.5, .5, .5], { b: hb, m: mA });
@@ -1211,8 +1244,8 @@ const B3 = (() => {
         // ľavá ruka so štítom alebo lukom
         P.add('cyl12', leather, [0, -a2 + 1.3, 0], [0, 0, 0], [2.4, 2, 2.4], bt('elL', 3))
         ; if (!MM) { P.add('sph2', mA ? sh(armor, .9) : skin, [.1, -.6, 0], [0, 0, 0], [1.5, 1.9, 1.3], { b: 'hL', m: mA }).add('sph2', mA ? sh(armor, .96) : sh(skin, .96), [.55, -.35, 0], [0, 0, 0], [.9, 1.1, 1.35], { b: 'hL', m: mA }).add('cyl12', mA ? sh(armor, .75) : sh(leather, 1.1), [0, .15, 0], [0, 0, 0], [1.75, 1.05, 1.75], { b: 'hL', t: mA ? 0 : 3, m: mA });
-        for (let i = 0; i < 4; i++) P.add('cyl6', mA ? sh(armor, .9) : skin, [.62, -.25 - i * .42, 0], [Math.PI / 2, 0, 0], [.42, 1.35, .42], { b: 'hL', m: mA });   // prsty okolo rukoväte
-        P.add('cyl6', mA ? sh(armor, .9) : skin, [.35, -.15, .65], [.5, 0, -.6], [.42, 1, .42], { b: 'hL', m: mA }); }   // palec
+        for (let i = 0; i < 4; i++) P.add('cyl12', mA ? sh(armor, .9) : skin, [.62, -.25 - i * .42, 0], [Math.PI / 2, 0, 0], [.42, 1.35, .42], { b: 'hL', m: mA });   // prsty okolo rukoväte
+        P.add('cyl12', mA ? sh(armor, .9) : skin, [.35, -.15, .65], [.5, 0, -.6], [.42, 1, .42], { b: 'hL', m: mA }); }   // palec
         const SG = s.shieldG, shape = SG ? SG.shape : s.shield;
         if (shape) {
             const scol = SG ? SG.col : team, srim = SG ? SG.rim : sh(team, .55);
@@ -1621,8 +1654,9 @@ const B3 = (() => {
             // chôdza: krok sa dlhšie opiera o zem a rýchlo sa zdvihne (druhá harmonická), v zaťažení sa koleno mierne pokrčí; v behu navyše dlhší zdvih kolena
             [[B.lgR, B.knR, 0], [B.lgL, B.knL, Math.PI]].forEach(([lg, kn, off]) => { const p = o.ph + off, sw2 = Math.sin(p) + .16 * Math.sin(2 * p - .6) * amt; lg.rotation.set(sdK * sdS * Math.sin(p) * .5 * amt, 0, sw2 * .62 * amt * run * (1 - sdK * .7) + (1 - amt) * .04); kn.rotation.z = -(Math.pow(Math.max(0, Math.cos(p)), 1.25) * 1.15 * amt * run * (1 + rn * .25) + Math.max(0, -Math.cos(p)) * (.12 + rn * .22) * amt + .06 + (1 - amt) * .05); });
             // pohyb panvy: v chôdzi je panva najvyššie, keď sú nohy pod telom (obrátené kyvadlo), v behu pri vzpere; k tomu bočný posun nad oporou a naklonenie panvy
-            B.hip.position.y = H.hipY + (Math.abs(Math.cos(o.ph)) * (1 - rn) * .5 + Math.abs(Math.sin(o.ph)) * rn * .6) * amt - (1 - amt) * .12 - breath * .05;
-            B.hip.position.z = -Math.cos(o.ph) * (.3 - rn * .12) * amt * (1 - sdK); B.hip.rotation.x = -Math.cos(o.ph) * .04 * amt * (1 - sdK);
+            const fk = u.h && fpv && lookOn() && !photo && !intro ? .3 : 1;   // v prvej osobe sa vlastné telo nehojdá (kamera by ho sledovala trhane)
+            B.hip.position.y = H.hipY + (Math.abs(Math.cos(o.ph)) * (1 - rn) * .5 + Math.abs(Math.sin(o.ph)) * rn * .6) * amt * fk - (1 - amt) * .12 - breath * .05;
+            B.hip.position.z = -Math.cos(o.ph) * (.3 - rn * .12) * amt * (1 - sdK) * fk; B.hip.rotation.x = -Math.cos(o.ph) * .04 * amt * (1 - sdK) * fk;
             if (QN() >= 1) {   // nohy na svahu: nižšia noha nesie váhu, vyššia sa pokrčí (inverzná kinematika chodidiel)
                 const sc = o.scaleH || 1, ry = o.root.rotation.y, sx = Math.sin(ry), sz = Math.cos(ry), fx = Math.cos(ry), fz = -Math.sin(ry), base = o.root.position.y, L = (H.hipY - .6) * sc, lz = (H.lz || 1.4) * sc;
                 const foot = (lg, side) => { const fw = Math.sin(lg.rotation.z) * L; return heightAt(u.x + fx * fw + sx * side, u.y + fz * fw + sz * side) - base; };
@@ -1786,11 +1820,11 @@ const B3 = (() => {
         const P = o.mph * 6.283, sp1 = Math.min(1, s);
         // nohy: zdvih je ostrejší a opora dlhšia (druhá harmonická), koleno sa v zdvihu zahne viac
         ['FR', 'FL', 'BR', 'BL'].forEach((L, i) => { const p = P + offs[i] * 6.283, front = L[0] === 'F', cs = Math.cos(p); M[L].rotation.z = (Math.sin(p) + .14 * Math.sin(2 * p - .5) * sp1) * A * (front ? 1 : .85); M[L + 'k'].rotation.z = front ? -Math.pow(Math.max(0, cs), 1.2) * (1.25 * A + .05) : Math.pow(Math.max(0, cs), 1.2) * (1.0 * A + .05); });
-        const bob = gait === 2 ? 1.6 : gait === 1 ? .9 : .5;
+        const dm = u.h && fpv && lookOn() && !photo && !intro ? .3 : 1, bob = (gait === 2 ? 1.6 : gait === 1 ? .9 : .5) * dm;   // vlastný kôň v prvej osobe sa hojdá málo
         M.mb.position.y = o.mk.h + Math.abs(Math.sin(P * (gait === 2 ? 1 : 2))) * bob * sp1;
         // trup: v cvale sa hojdá dopredu a dozadu, v kroku sa mierne nakláňa zo strany na stranu a dopredu a dozadu s krokmi predných nôh
-        M.mb.rotation.z = gait === 2 ? Math.sin(P) * .09 : Math.sin(P * 2 + 1) * .018 * sp1;
-        M.mb.rotation.x = gait === 2 ? Math.sin(P + .8) * .03 * sp1 : Math.sin(P) * (gait ? .015 : .03) * sp1;
+        M.mb.rotation.z = (gait === 2 ? Math.sin(P) * .09 : Math.sin(P * 2 + 1) * .018 * sp1) * dm;
+        M.mb.rotation.x = (gait === 2 ? Math.sin(P + .8) * .03 * sp1 : Math.sin(P) * (gait ? .015 : .03) * sp1) * dm;
         if (o.spook > 0) o.spook -= dt;
         const rear = u.h ? (typeof CMB !== 'undefined' ? CMB.rear : 0) : u.rear > 0 ? u.rear : o.spook > 0 ? o.spook : 0;
         if (rear > 0) { const k = Math.min(1, rear / 12) * Math.min(1, (45 - rear) / 8 + .2); M.mb.rotation.z = .62 * k; M.mb.position.y = o.mk.h + 4 * k; M.FR.rotation.z = M.FL.rotation.z = 1 * k; M.FRk.rotation.z = M.FLk.rotation.z = -1.3 * k; M.BR.rotation.z = M.BL.rotation.z = -.5 * k; M.nk.rotation.z = .3 * k; }   // kôň sa vzopne
@@ -2052,6 +2086,7 @@ const B3 = (() => {
             if (fxState.gj > 0) { fxState.gj -= dt; siege.gate.position.x = Math.sin(clock * 60) * .8; siege.gate.rotation.z = Math.sin(clock * 47) * .01; } else { siege.gate.position.x = 0; siege.gate.rotation.z = 0; }
         }
         const cx = cam ? cam.position.x : U[0].x, cz = cam ? cam.position.z : U[0].y;
+        stepBlobs(cx, cz);
         for (const u of U) {
             const o = units.get(u); if (!o || u.fled) continue;
             if (u.boss) {   // boss: oheň v papuli pred ohnivým útokom, tieň pod letiacim, pád pri smrti
@@ -2117,6 +2152,26 @@ const B3 = (() => {
         if (grassM) { near.sort((a, b) => a[0] - b[0]); const P = grassM.material.uniforms.uPush.value; for (let i = 0; i < 20; i++) { const e = near[i]; if (e) P[i].set(e[1].x, e[1].y, e[2]); else P[i].set(-999, -999, 0); } const fw = new t.Vector3(); cam.getWorldDirection(fw); fw.y = 0; fw.normalize(); grassM.material.uniforms.uCam.value.set(cx + fw.x * 120, cz + fw.z * 120); }
     }
 
+    /** Mäkké kontaktné tiene pod postavami (ambient occlusion zeme): slnečný tieň ich nedáva zospodu, chodidlá by „levitovali“. Jedna instancovaná sieť pre blízke jednotky. */
+    let blobM = null; const BLOB_N = 360, BLOB_D = 520;
+    function stepBlobs(cx, cz) {
+        const t = T();
+        if (!blobM || blobM.parent !== scene) {
+            const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(.45, '#999'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+            const tx = new t.CanvasTexture(c), mt = new t.MeshBasicMaterial({ color: 0x0a0806, alphaMap: tx, transparent: true, opacity: .42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+            blobM = new t.InstancedMesh(new t.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mt, BLOB_N); blobM.frustumCulled = false; blobM.renderOrder = 2; blobM.count = 0; scene.add(blobM); blobM.userData.m = new t.Matrix4(); blobM.userData.q = new t.Quaternion(); blobM.userData.p = new t.Vector3(); blobM.userData.s = new t.Vector3(); blobM.userData.e = new t.Euler();
+        }
+        const D = blobM.userData; let n = 0;
+        for (const u of U) {
+            if (n >= BLOB_N) break; if (u.hp <= 0 || u.fled || u.boss) continue;
+            const o = units.get(u); if (!o || !o.root || !o.root.visible) continue;
+            if ((u.x - cx) * (u.x - cx) + (u.y - cz) * (u.y - cz) > BLOB_D * BLOB_D) continue;
+            const mn = !!o.mount, sc = (o.scaleH || 1) * (u.h ? 1.05 : 1);
+            D.e.set(0, o.root.rotation.y, 0); D.q.setFromEuler(D.e); D.p.set(u.x, heightAt(u.x, u.y) + .55, u.y); D.s.set((mn ? 30 : 15) * sc, 1, (mn ? 15 : 15) * sc);
+            D.m.compose(D.p, D.q, D.s); blobM.setMatrixAt(n++, D.m);
+        }
+        blobM.count = n; blobM.instanceMatrix.needsUpdate = true;
+    }
     // ---------- kamera a vstup ----------
     function camUpdate(dt) {
         const h = typeof camUnit === 'function' ? camUnit() : U[0], t = T(), hm = h.h ? G.eq.m && !h.dis : typeof mounted === 'function' && mounted(h);   // po páde hrdinu kamera sleduje tvojich vojakov
@@ -2152,11 +2207,16 @@ const B3 = (() => {
         clampMountYaw();
         const h = typeof camUnit === 'function' ? camUnit() : U[0], t = T(), o = units.get(h), F = new t.Vector3(Math.cos(lp) * Math.cos(yaw), Math.sin(lp), Math.cos(lp) * Math.sin(yaw)), Rt = new t.Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
         const head = new t.Vector3(); if (o && o.B) o.B.hd.getWorldPosition(head); else head.set(h.x, heightAt(h.x, h.y) + ((h.h ? G.eq.m && !h.dis : typeof mounted === 'function' && mounted(h)) ? 40 : 22), h.y);
+        // vyhladenie pohybu hlavy: kosť hlavy sa hýbe s krokom a cvalom (poskakovanie, kolísanie jazdca), kamera ju preto sleduje cez dolnú priepusť
+        // (výška silno, bočný pohyb jemne); na koni ešte silnejšie, aby cval netriasol obrazom
+        const mnt = !!(o && o.mount), S = lookCam.S || (lookCam.S = { u: null, x: 0, y: 0, z: 0 });
+        if (S.u !== h || Math.hypot(head.x - S.x, head.z - S.z) > 40 || Math.abs(head.y - S.y) > 40) { S.u = h; S.x = head.x; S.y = head.y; S.z = head.z; }
+        else { const ky = 1 - Math.pow(1 - (mnt ? .045 : .14), dt), kx = 1 - Math.pow(1 - (mnt ? .3 : .55), dt); S.y += (head.y - S.y) * ky; S.x += (head.x - S.x) * kx; S.z += (head.z - S.z) * kx; }
+        head.set(S.x, S.y, S.z);
         let pos;
         if (fpv && h.h && h.hp > 0) {
             pos = head.clone().addScaledVector(F, FPC.f).addScaledVector(Rt, FPC.side); pos.y += FPC.up;
-            if (o && !o.mount) pos.y += Math.sin(o.ph * 2) * .35 * Math.min(1, o.sp);
-            else if (o && o.mount) pos.y += Math.sin((o.ph || 0) * 2.2) * .3 * Math.min(1, o.sp || 0);   // krok
+            if (o && !o.mount) pos.y += Math.sin(o.ph * 2) * .2 * Math.min(1, o.sp);   // krok (na koni žiadny, vyhladenie hlavy stačí)
             if (cam.near !== .4) { cam.near = .4; cam.updateProjectionMatrix(); }
             cam.position.copy(pos);
         } else {
