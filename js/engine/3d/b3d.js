@@ -1443,7 +1443,7 @@ const B3 = (() => {
         const t = T(), s = specOf(u), tp = template(s), root = new t.Group(), o = { root, s, tp, ph: Math.random() * 6, mph: Math.random(), atk: 0, lc: u.c, px: u.x, py: u.y, dead: 0, sp: 0, hit: 0, hp0: u.hp, bl: 0, id: units.size, hk: u.h ? heroKey(u) : null };
         const vr = u.vr ?? (u.vr = Math.random()), tj = u.h ? 0 : (vr - .5) * .3, hu = u.h ? 0 : ((vr * 7) % 1 - .5) * .14;   // každý vojak má vlastný odtieň (jas aj teplo), ošúchanosť a výšku, aby oddiel nevyzeral ako kópie
         o.dirt = u.h || u.cp ? 0 : ((vr * 29) % 1) * .3;
-        o.own = { dirt: { value: o.dirt * (typeof DIRT_K !== 'undefined' ? DIRT_K : 1) }, flash: { value: 0 }, tint: { value: new t.Color(1 + tj + hu, 1 + tj * .9, 1 + tj * .8 - hu) } }; o.vs = u.h || u.cp ? 1 : .92 + ((vr * 13) % 1) * .17;
+        o.own = { dirt: { value: o.dirt * (typeof DIRT_K !== 'undefined' ? DIRT_K : 1) }, blood: { value: 0 }, flash: { value: 0 }, tint: { value: new t.Color(1 + tj + hu, 1 + tj * .9, 1 + tj * .8 - hu) } }; o.vs = u.h || u.cp ? 1 : .92 + ((vr * 13) % 1) * .17;
         o.vw = u.h || u.cp ? 1 : .94 + ((vr * 41) % 1) * .14; o.pst = u.h || u.cp ? 0 : (((vr * 17) % 1) - .5) * .2; o.tempo = u.h || u.cp ? 1 : .92 + ((vr * 23) % 1) * .16;   // vlastná šírka, držanie tela (zhrbenie / vzpriamenie) a tempo kroku: oddiel nekráča v rovnakom rytme
         o.cz = -.12; o.cv = 0; o.cx = 0; o.cxv = 0; o.ry0 = 0; o.pa = null;
         root.rotation.order = 'YXZ';
@@ -1481,6 +1481,10 @@ const B3 = (() => {
     }
     function humanRig(H, root, seat, o) {
         const t = T(), k = skinned(H, o && o.own); { const sc = H.scale * (o && o.vs || 1); k.sm.scale.set(sc, sc, sc * (o && o.vw || 1)); } root.add(k.sm);
+        if (o && o.own && o.own.blood) { const bl = o.own.blood, ms = k.sm.material, U = B3G.U_BLOOD;   // krv je na každom vojakovi iná, materiály sú spoločné: hodnota sa pošle pred kreslením vojaka a po ňom sa vynuluje
+            k.sm.onBeforeRender = () => { if (bl.value > 0) { U.value = bl.value; for (const m of ms) m.uniformsNeedUpdate = true; } };
+            k.sm.onAfterRender = () => { if (bl.value > 0) { U.value = 0; for (const m of ms) m.uniformsNeedUpdate = true; } };
+        }
         if (seat) k.sm.position.y = seat - (H.hipY - .5) * H.scale;
         if (H.emblem && QN() >= 1) { const e = new t.Mesh(H.shield === 'kite' ? new t.PlaneGeometry(5.6, 8) : new t.CircleGeometry(3.6, 20), B3G.emblemMat(H.fac ?? 9)); e.rotation.y = Math.PI / 2; e.position.set(2.32, H.shield === 'kite' ? -.6 : 0, -.3); k.B.shd.add(e); }
         if (QN() >= 1 && H.tabX && !H.bow && H.race !== 'wraith') { const e = new t.Mesh(new t.PlaneGeometry(2.4, 2.8), B3G.emblemMat(H.fac ?? 9)); e.rotation.y = Math.PI / 2; e.position.set(H.tabX, H.tabY, 0); e.renderOrder = 1; k.B.ch.add(e); }   // vyšitý erb na kabátci
@@ -1558,7 +1562,7 @@ const B3 = (() => {
     }
     /** Zásah: trhnutie trupom, krv (sprej, kvapky na brnení). */
     function onHit(o, u, dmg) {
-        o.rcv = Math.min(1.3, (o.rcv || 0) + .3 + dmg * .05); o.hit = Math.min(1, .5 + dmg / 20); o.dirt = Math.min(1, (o.dirt || 0) + .04); o.hz = u.lz || 'torso';
+        o.rcv = Math.min(1.3, (o.rcv || 0) + .3 + dmg * .05); o.hit = Math.min(1, .5 + dmg / 20); o.dirt = Math.min(1, (o.dirt || 0) + .04); o.hz = u.lz || 'torso'; if (o.own && o.own.blood && (typeof OPT === 'undefined' || OPT.blood !== false)) o.own.blood.value = Math.min(1, o.own.blood.value + .07 + Math.min(.2, dmg * .012));   // krv na výstroji
         if (u.lhA != null) { const k = Math.min(5, 1 + dmg * .12); o.kbx = (o.kbx || 0) + Math.cos(u.lhA) * k; o.kbz = (o.kbz || 0) + Math.sin(u.lhA) * k; }   // úder odsunie telo
         if (o.MB && !u.h && Math.random() < .35) o.spook = 40;   // kôň sa pri zásahu splaší
         if (typeof OPT !== 'undefined' && !OPT.blood || !DUST) return;
@@ -1698,7 +1702,12 @@ const B3 = (() => {
             if (C2.draw > 0 && H.bow) { aL = 1.55; eL = 0; aR = 1.5; eR = 2.3 * Math.min(1, C2.draw / 20); aRy = .32; }
         }
         if (H.bow && !(o.atk > 0) && !(u.h && C2.draw > 0)) { aL = .5 + sw * .3; eL = .4; }
-        if (u.h && fpv && lookOn() && !intro && !C2.rd && !C2.sw && !(C2.swing && C2.swing.t > 0) && !C2.blk && !(C2.draw > 0)) { aR = FPP.aR; eR = FPP.eR; aRy = FPP.aRy; if (!H.bow) { aL = FPP.aL; eL = FPP.eL; } }   // prvá osoba: zbraň a štít pred sebou
+        if (u.h && fpv && lookOn() && !intro && !C2.rd && !C2.sw && !(C2.swing && C2.swing.t > 0) && !C2.blk && !(C2.draw > 0)) { aR = FPP.aR; eR = FPP.eR; aRy = FPP.aRy; if (!H.bow) { aL = FPP.aL; eL = FPP.eL; }   // prvá osoba: zbraň a štít pred sebou
+            // zotrvačnosť: pri otáčaní myšou zbraň a štít mierne zaostanú a vrátia sa; v pokoji ruky jemne dýchajú
+            const dy = Math.atan2(Math.sin(yaw - (o.fy0 ?? yaw)), Math.cos(yaw - (o.fy0 ?? yaw))), dp = lp - (o.fp0 ?? lp); o.fy0 = yaw; o.fp0 = lp;
+            const kq = 1 - Math.pow(.82, dt); o.fsy = (o.fsy || 0) + (Math.max(-.12, Math.min(.12, dy)) * 5 - (o.fsy || 0)) * kq; o.fsp = (o.fsp || 0) + (Math.max(-.1, Math.min(.1, dp)) * 5 - (o.fsp || 0)) * kq;
+            const br = Math.sin(clock * 1.7 + o.id) * (1 - Math.min(1, o.sp)) ;
+            aRy += o.fsy * .22; aR += -o.fsp * .2 + br * .018; eR += -o.fsp * .12 - br * .02; if (!H.bow) { aL += -o.fsp * .14 + br * .014; eL -= o.fsy * .08 + br * .015; } }
         if (!u.t && !u.h && u.hx != null && typeof fmOf === 'function' && fmOf(u) === 'wall' && !(o.atk > 0) && !(u.wu > 0)) { aL = 1.2; eL = 1; }   // štítový val: štíty vpred
         if (u.boss && u.atk) { const p = 1 - u.atk.t / u.atk.t0; wind('u', Math.min(1, p * 1.3)); }   // Kráľ trollov dvíha kyjak
         if (u.rout) { aR = 2.4 + sw * .4; eR = 1.2; aL = 2.4 - sw * .4; eL = 1.2; }

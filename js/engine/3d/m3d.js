@@ -12,7 +12,7 @@
 const M3 = (() => {
     const T = () => window.THREE, FS = 2.6, GX = 300, GY = 200, CX = WW / GX, CY = WH / GY, NX = GX + 1;
     let on = false, failed = false, R = null, canvas = null, scene3 = null, cam3 = null, hemi = null, sun = null, fogc = null, terrain = null, water = null;
-    let prMax = 1.5, pr = 1.5, fpsE = 16.7, fpsN = 0, hg = null, castles = [], fig = new Map(), hero = null, yaw = 0, pitch = .95, fw = 0, fh = 0, clock = 0, route = null, mark = null, shadowG = null, shadowM = null, rings = {}, vills = null, treeM = [], drag = null, bud = 0, tgtKey = '';
+    let prMax = 1.5, pr = 1.5, fpsE = 16.7, fpsN = 0, qv = 0, qv0 = 0, hg = null, castles = [], fig = new Map(), hero = null, yaw = 0, yawS = null, Zs = 0, pitch = .95, fw = 0, fh = 0, clock = 0, route = null, mark = null, shadowG = null, shadowM = null, rings = {}, vills = null, treeM = [], drag = null, bud = 0, tgtKey = '';
     const hs = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
     const vn = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); return (hs(ix, iy) * (1 - u) + hs(ix + 1, iy) * u) * (1 - v) + (hs(ix, iy + 1) * (1 - u) + hs(ix + 1, iy + 1) * u) * v; };
     const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -596,12 +596,13 @@ const M3 = (() => {
             const near = Math.abs(e.x - vx) < vr && Math.abs(e.y - vz) < vr;
             if (!o) { if (!near || bud <= 0) continue; bud--; try { o = mkFig(lordUnit(e), false); o.ring = null; } catch (err) { console.warn('3D velitel', err); o = { bad: 1 }; } fig.set(e.id, o); }
             if (o.bad) continue;
-            o.root.visible = o.sh.visible = near; if (o.ring) o.ring.visible = near; if (!near) { o.fx = e.x; o.fy = e.y; continue; }
-            place(o, e.x, e.y, dt, e.nz ? 40 + Math.sin(clock * 2 + e.id) * 4 : 0); trail(o, e.x, e.y);
-            followers(o, e, e.nz ? 0 : Math.min(5, Math.ceil(e.n / 5)), i => ({ t: 1, fc: e.f, k: 'i', x: e.x, y: e.y, c: 0, hp: 1, vr: ((e.id * 7 + i * 13) % 100) / 100, fv: (e.id + i) % 4 }), dt, near);
+            o.root.visible = o.sh.visible = near; if (o.ring) o.ring.visible = near; if (!near) { o.fx = o.px = e.x; o.fy = o.py = e.y; continue; }
+            const ka = 1 - Math.pow(.7, dt); if (o.px == null || Math.hypot(e.x - o.px, e.y - o.py) > 80) { o.px = e.x; o.py = e.y; } else { o.px += (e.x - o.px) * ka; o.py += (e.y - o.py) * ka; }
+            place(o, o.px, o.py, dt, e.nz ? 40 + Math.sin(clock * 2 + e.id) * 4 : 0); trail(o, o.px, o.py);
+            followers(o, { x: o.px, y: o.py }, e.nz ? 0 : Math.min(5, Math.ceil(e.n / 5)), i => ({ t: 1, fc: e.f, k: 'i', x: e.x, y: e.y, c: 0, hp: 1, vr: ((e.id * 7 + i * 13) % 100) / 100, fv: (e.id + i) % 4 }), dt, near);
             const col = hos(e.f, G.fac) ? 0xe05040 : (AL[G.fac] && AL[G.fac][e.f]) || e.f === G.fac ? 0x70d060 : 0xe0d8b8;
             if (!o.ring || o.rc !== col) { if (o.ring) scene3.remove(o.ring); o.ring = ringFor(col); o.rc = col; scene3.add(o.ring); }
-            o.ring.position.set(e.x, groundY(e.x, e.y) + 1.5, e.y); o.ring.scale.setScalar(o.mount ? 1.15 : .8);
+            o.ring.position.set(o.px, groundY(o.px, o.py) + 1.5, o.py); o.ring.scale.setScalar(o.mount ? 1.15 : .8);
         }
         for (const [id, o] of fig) if (!seen.has(id)) { dropFig(o); fig.delete(id); }
     }
@@ -687,7 +688,7 @@ const M3 = (() => {
         castles = TW.map(t => ({ t, mesh: null, sig: '' })); syncCastles();
         route = new t.Line(new t.BufferGeometry().setAttribute('position', new t.BufferAttribute(new Float32Array(3 * 80), 3)), new t.LineBasicMaterial({ color: 0xffd24a, depthTest: false, transparent: true, opacity: .9 })); route.renderOrder = 6; route.frustumCulled = false; scene3.add(route);
         mark = new t.Mesh(new t.TorusGeometry(14, 2.4, 6, 20).rotateX(Math.PI / 2), new t.MeshBasicMaterial({ color: 0xffd24a, depthTest: false })); mark.renderOrder = 6; scene3.add(mark);
-        buildWeather(); yaw = 0; canvas.style.display = 'block';
+        buildWeather(); yaw = 0; yawS = null; Zs = 0; canvas.style.display = 'block';
         const gc = game.canvas; if (gc) { gc.addEventListener('contextmenu', ctx); gc.addEventListener('mousedown', md); }
         window.addEventListener('mousemove', mm); window.addEventListener('mouseup', mu); window.addEventListener('keydown', kd);
     }
@@ -755,9 +756,12 @@ const M3 = (() => {
         const c = sc.cameras.main; c.setBackgroundColor('rgba(0,0,0,0)'); c.setZoom(RES); c.centerOn(W / 2, H / 2);
         for (const ch of sc.children.list) if (ch.visible) ch.setVisible(false);   // 2D vrstvy sa neukazujú, ostanú len premietnuté štítky
         stepWx(dt); fit(); light();
-        const cx = cam.x + W / Z / 2, cy = cam.y + H / Z / 2, d = 900 / Z, ty = Math.max(0, heightAt(cx, cy));
+        if (!(Zs > 0) || Math.abs(Zs - Z) > Z * 2) Zs = Z; if (yawS == null) yawS = yaw;
+        const ks = 1 - Math.pow(.78, dt); Zs += (Z - Zs) * ks; if (Math.abs(Z - Zs) < Z * 1e-4) Zs = Z;
+        const dyw = Math.atan2(Math.sin(yaw - yawS), Math.cos(yaw - yawS)); yawS += dyw * ks; if (Math.abs(dyw) < 1e-4) yawS = yaw;
+        const cx = cam.x + W / Z / 2, cy = cam.y + H / Z / 2, d = 900 / Zs, ty = Math.max(0, heightAt(cx, cy));
         const cp = Math.cos(pitch);
-        cam3.position.set(cx + Math.sin(yaw) * cp * d, ty + Math.sin(pitch) * d, cy + Math.cos(yaw) * cp * d);
+        cam3.position.set(cx + Math.sin(yawS) * cp * d, ty + Math.sin(pitch) * d, cy + Math.cos(yawS) * cp * d);
         cam3.position.y = Math.max(cam3.position.y, heightAt(cam3.position.x, cam3.position.z) + 50);
         cam3.lookAt(cx, ty + 10, cy); const fg = Math.min(1, wxS.fog * .9 + wxS.rain * .25 + wxS.ash * .25 + wxS.snow * .25); scene3.fog.near = d * 1.5 * (1 - .75 * fg); scene3.fog.far = d * 7 * (1 - .7 * fg);
         syncCastles(); syncSieges(dt); weatherFx(cx, cy, ty, d); syncFigs(sc, dt, cx, cy, d * 1.6 + 500); updRoute();
@@ -769,8 +773,10 @@ const M3 = (() => {
     function autoQ(delta) {
         if (typeof OPT !== 'undefined' && OPT.autoQ === false) return;
         fpsE += (Math.min(100, delta) - fpsE) * .04; if (++fpsN % 90) return;
-        if (fpsE > 28 && pr > .75) { pr = Math.max(.75, pr - .25); R.setPixelRatio(pr); fw = 0; }
-        else if (fpsE < 17.5 && pr < prMax) { pr = Math.min(prMax, pr + .25); R.setPixelRatio(pr); fw = 0; }
+        // hysteréza: zmena rozlíšenia až po 3 po sebe idúcich rovnakých verdiktoch (bez „blikania“ kvality)
+        const v = fpsE > 28 && pr > .75 ? -1 : fpsE < 17.5 && pr < prMax ? 1 : 0;
+        qv = v && v === qv0 ? qv + 1 : (v ? 1 : 0); qv0 = v;
+        if (qv >= 3) { qv = 0; pr = Math.max(.75, Math.min(prMax, pr + v * .25)); R.setPixelRatio(pr); fw = 0; }
     }
     function labels(sc) {
         const show = (txt, p, dy, vis = true) => { if (!txt) return; if (p && vis) { txt.setScale(1).setPosition(p[0], p[1] + dy).setVisible(true); } };
